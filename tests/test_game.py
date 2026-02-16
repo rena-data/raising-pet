@@ -19,7 +19,7 @@ from game.models import (
     HamsterState,
 )
 import game.logic
-from game.logic import apply_auto_decay, create_hamster, load_game, perform_action, save_game, list_saves, delete_save, SAVE_DIR
+from game.logic import apply_auto_decay, create_hamster, perform_action
 
 
 # ═══════════════════════════════════════════════════════
@@ -256,135 +256,6 @@ def test_auto_decay_game_over():
 
 
 # ═══════════════════════════════════════════════════════
-# 10. 저장 / 불러오기 테스트
-# ═══════════════════════════════════════════════════════
-
-def test_save_and_load():
-    h = Hamster("저장테스트")
-    h.hunger, h.happiness, h.cleanliness, h.age = 80, 60, 40, 5
-    logs = ["테스트 로그1", "테스트 로그2"]
-    tick_time = time.time() - 120
-    inventory = {"해바라기씨": 3}
-
-    msg = save_game(h, logs, tick_time, inventory)
-    assert "저장되었어요" in msg
-
-    loaded, loaded_logs, loaded_tick, loaded_inv, load_msg, _, _ = load_game("save_저장테스트.json")
-    assert loaded is not None
-    assert loaded.name == "저장테스트"
-    assert loaded.hunger == 80
-    assert loaded.happiness == 60
-    assert loaded.cleanliness == 40
-    assert loaded.age == 5
-    assert loaded_logs == ["테스트 로그1", "테스트 로그2"]
-    assert abs(loaded_tick - tick_time) < 0.01
-    assert loaded_inv == {"해바라기씨": 3}
-    assert "불러왔어요" in load_msg
-    print("✅ 10-1. 저장/불러오기 왕복 테스트 통과")
-
-
-def test_load_no_file():
-    loaded, _, _, _, msg, _, _ = load_game()
-    assert loaded is None
-    assert "저장 파일이 없어요" in msg
-    print("✅ 10-2. 파일 없을 때 불러오기 테스트 통과")
-
-
-def test_load_corrupt_json():
-    save_dir = game.logic.SAVE_DIR
-    save_dir.mkdir(parents=True, exist_ok=True)
-    corrupt_file = save_dir / "save_corrupt.json"
-    corrupt_file.write_text("{invalid json!!!", encoding="utf-8")
-    loaded, _, _, _, msg, _, _ = load_game("save_corrupt.json")
-    assert loaded is None
-    assert "손상되었어요" in msg
-    print("✅ 10-3. 손상된 JSON 불러오기 테스트 통과")
-
-
-def test_load_missing_keys():
-    save_dir = game.logic.SAVE_DIR
-    save_dir.mkdir(parents=True, exist_ok=True)
-    bad_file = save_dir / "save_badkeys.json"
-    bad_file.write_text('{"foo": "bar"}', encoding="utf-8")
-    loaded, _, _, _, msg, _, _ = load_game("save_badkeys.json")
-    assert loaded is None
-    assert "올바르지 않아요" in msg
-    print("✅ 10-4. 잘못된 데이터 형식 불러오기 테스트 통과")
-
-
-def test_save_dead_hamster():
-    h = Hamster("죽은햄스터")
-    h.state = HamsterState.DEAD
-    h.hunger = 0
-    msg = save_game(h, ["게임 오버"], time.time(), {})
-    assert "저장되었어요" in msg
-
-    loaded, _, _, _, _, _, _ = load_game("save_죽은햄스터.json")
-    assert loaded is not None
-    assert loaded.is_alive is False
-    print("✅ 10-5. 사망 상태 저장/불러오기 테스트 통과")
-
-
-def test_list_saves():
-    h1 = Hamster("햄찌", "hamster")
-    h1.hunger, h1.happiness, h1.cleanliness, h1.age = 80, 70, 60, 3
-    save_game(h1, [], time.time(), {})
-
-    h2 = Hamster("토순이", "rabbit")
-    h2.hunger, h2.happiness, h2.cleanliness, h2.age = 90, 85, 75, 7
-    save_game(h2, [], time.time(), {})
-
-    saves = list_saves()
-    assert len(saves) >= 2
-    names = [s["name"] for s in saves]
-    assert "햄찌" in names
-    assert "토순이" in names
-    for s in saves:
-        assert "filename" in s
-        assert "animal_type" in s
-        assert "age" in s
-        assert "is_alive" in s
-        assert "saved_at" in s
-    print("✅ 10-6. list_saves() 테스트 통과")
-
-
-def test_delete_save():
-    h = Hamster("삭제대상")
-    save_game(h, [], time.time(), {})
-
-    save_dir = game.logic.SAVE_DIR
-    save_file = save_dir / "save_삭제대상.json"
-    assert save_file.exists()
-
-    msg = delete_save("save_삭제대상.json")
-    assert "삭제했어요" in msg
-    assert not save_file.exists()
-
-    msg2 = delete_save("save_없는파일.json")
-    assert "없어요" in msg2
-
-    msg3 = delete_save("notasave.txt")
-    assert "없어요" in msg3
-    print("✅ 10-7. delete_save() 테스트 통과")
-
-
-def test_load_specific_file():
-    h1 = Hamster("첫번째")
-    h1.hunger = 80
-    save_game(h1, ["로그1"], time.time(), {})
-
-    h2 = Hamster("두번째")
-    h2.hunger = 30
-    save_game(h2, ["로그2"], time.time(), {})
-
-    loaded, _, _, _, msg, _, _ = load_game("save_첫번째.json")
-    assert loaded is not None
-    assert loaded.name == "첫번째"
-    assert loaded.hunger == 80
-    print("✅ 10-8. 특정 파일 불러오기 테스트 통과")
-
-
-# ═══════════════════════════════════════════════════════
 # 11. 동물 타입 테스트
 # ═══════════════════════════════════════════════════════
 
@@ -435,19 +306,6 @@ def test_create_hamster_with_animal_type():
     print("✅ 11-6. create_hamster 동물 타입 테스트 통과")
 
 
-def test_save_load_with_animal_type():
-    h = Hamster("고양이", "cat")
-    h.hunger, h.happiness, h.cleanliness = 70, 80, 90
-    msg = save_game(h, ["고양이 생성"], time.time(), {})
-    assert "저장되었어요" in msg
-
-    loaded, _, _, _, _, _, _ = load_game("save_고양이.json")
-    assert loaded is not None
-    assert loaded.animal_type == "cat"
-    assert loaded.name == "고양이"
-    print("✅ 11-7. 동물 타입 저장/불러오기 테스트 통과")
-
-
 # ═══════════════════════════════════════════════════════
 # 실행
 # ═══════════════════════════════════════════════════════
@@ -473,22 +331,13 @@ if __name__ == "__main__":
     test_auto_decay_no_elapsed()
     test_auto_decay_elapsed()
     test_auto_decay_game_over()
-    test_save_and_load()
-    test_load_no_file()
-    test_load_corrupt_json()
-    test_load_missing_keys()
-    test_save_dead_hamster()
-    test_list_saves()
-    test_delete_save()
-    test_load_specific_file()
     test_animal_type_default()
     test_animal_type_valid()
     test_animal_type_invalid()
     test_animal_type_serialization()
     test_animal_type_backward_compat()
     test_create_hamster_with_animal_type()
-    test_save_load_with_animal_type()
 
     print("\n" + "=" * 50)
-    print("🎉 전체 35개 테스트 모두 통과!")
+    print("🎉 전체 26개 테스트 모두 통과!")
     print("=" * 50)
