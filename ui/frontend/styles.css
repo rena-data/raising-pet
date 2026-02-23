@@ -455,7 +455,8 @@ body {
 .memorial-svg { margin: 0 auto 12px; max-width: 160px; filter: grayscale(0.3) brightness(0.9); }
 .memorial-svg svg { display: block; width: 100%; }
 .memorial-name { font-size: 1.5rem; font-weight: 700; color: #F0E6D3; margin-bottom: 4px; text-shadow: 0 2px 8px rgba(0,0,0,0.3); }
-.memorial-species { font-size: 0.85rem; color: #A0B0C0; margin-bottom: 14px; }
+.memorial-species { font-size: 0.85rem; color: #A0B0C0; margin-bottom: 6px; }
+.memorial-title { font-size: 1.05rem; font-weight: 700; color: #FFD700; margin-bottom: 14px; text-shadow: 0 1px 6px rgba(255,215,0,0.3); letter-spacing: 0.5px; }
 .memorial-divider { width: 60px; height: 1px; background: linear-gradient(90deg, transparent, #E94560, transparent); margin: 14px auto; }
 .memorial-cause { font-size: 0.95rem; color: #E94560; font-weight: 600; margin-bottom: 6px; }
 .memorial-age { font-size: 0.88rem; color: #A0B0C0; }
@@ -467,17 +468,33 @@ body {
 .memorial-quote::before { content: '\201C'; font-size: 1.4rem; color: #E94560; vertical-align: -4px; margin-right: 2px; }
 .memorial-quote::after { content: '\201D'; font-size: 1.4rem; color: #E94560; vertical-align: -4px; margin-left: 2px; }
 .memorial-date { font-size: 0.75rem; color: #506070; margin-top: 8px; }
-.share-row { display: flex; gap: 8px; margin-top: 12px; }
-.share-btn {
-  flex: 1; padding: 10px 8px; font-size: 0.88rem; font-weight: 600;
-  border: 1px solid rgba(233,69,96,0.4); border-radius: 8px; cursor: pointer;
-  font-family: inherit; transition: all 0.2s; color: #F0E6D3;
-  background: rgba(233,69,96,0.15);
+.share-section { margin-top: 14px; }
+.share-label { font-size: 0.72rem; color: #708090; margin-bottom: 8px; text-align: center; }
+.share-row { display: flex; gap: 10px; justify-content: center; }
+.share-icon {
+  width: 42px; height: 42px; border-radius: 50%; border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s; color: #fff; font-size: 1.05rem; font-weight: 700;
+  font-family: inherit;
 }
-.share-btn:hover { background: rgba(233,69,96,0.3); transform: translateY(-1px); }
-.share-btn:active { transform: scale(0.97); }
-.share-btn.copy-btn { background: rgba(15,52,96,0.4); border-color: rgba(100,150,200,0.4); }
-.share-btn.copy-btn:hover { background: rgba(15,52,96,0.6); }
+.share-icon:hover { transform: translateY(-2px); filter: brightness(1.2); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+.share-icon:active { transform: scale(0.93); }
+.share-icon svg { display: block; }
+.share-icon.s-x { background: #000; }
+.share-icon.s-fb { background: #1877F2; font-family: Georgia, serif; font-size: 1.25rem; }
+.share-icon.s-kakao { background: #FEE500; color: #3C1E1E; }
+.share-icon.s-insta { background: linear-gradient(135deg, #F58529, #DD2A7B, #8134AF); }
+.share-icon.s-blog { background: #03C75A; font-weight: 800; font-size: 1.1rem; }
+.share-icon.s-copy { background: rgba(240,230,211,0.15); border: 1px solid rgba(240,230,211,0.25); }
+.share-row-sub { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+.share-btn-text {
+  padding: 8px 16px; font-size: 0.8rem; font-weight: 600; border-radius: 8px;
+  border: 1px solid rgba(240,230,211,0.25); cursor: pointer;
+  font-family: inherit; transition: all 0.2s; color: #F0E6D3;
+  background: rgba(15,52,96,0.4);
+}
+.share-btn-text:hover { background: rgba(15,52,96,0.65); transform: translateY(-1px); }
+.share-btn-text:active { transform: scale(0.97); }
 
 /* ── 킹받는 명언 ─────────────────────────────── */
 .rage-quote-box {
@@ -1152,6 +1169,13 @@ body {
   padding: 11px 14px !important;
   font-size: 0.92rem !important;
 }
+.email-combo { display: flex; align-items: center; gap: 4px; }
+.email-id { flex: 1; min-width: 0; text-align: left !important; padding: 9px 10px !important; font-size: 0.88rem !important; }
+.email-at { color: #8A7A6A; font-weight: 600; font-size: 0.95rem; flex-shrink: 0; }
+.email-domain { flex: 1.2; min-width: 0; padding: 9px 6px !important; font-size: 0.82rem !important; }
+.email-domain-custom { flex: 1.2; min-width: 0; text-align: left !important; padding: 9px 10px !important; font-size: 0.85rem !important; }
+.email-domain-reset { flex-shrink: 0; width: 24px; height: 24px; border: none; background: #ccc; color: #555; border-radius: 50%; font-size: 0.7rem; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.email-domain-reset:hover { background: #E94560; color: white; }
 .contact-textarea {
   width: 100%;
   padding: 11px 14px;

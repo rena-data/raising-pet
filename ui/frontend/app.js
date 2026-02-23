@@ -77,7 +77,9 @@ function closeContactModal() {
 
 function submitContact() {
   var typeEl = document.getElementById("contactType");
-  var emailEl = document.getElementById("contactEmail");
+  var emailIdEl = document.getElementById("contactEmailId");
+  var emailDomainEl = document.getElementById("contactEmailDomain");
+  var emailCustomEl = document.getElementById("contactEmailCustom");
   var msgEl = document.getElementById("contactMsg");
   var resultEl = document.getElementById("contactResult");
   var msg = msgEl ? msgEl.value.trim() : "";
@@ -87,9 +89,34 @@ function submitContact() {
     return;
   }
   var contactType = typeEl ? typeEl.value : "";
-  var email = emailEl ? emailEl.value.trim() : "";
+  var emailId = emailIdEl ? emailIdEl.value.trim() : "";
+  var domain = emailDomainEl ? emailDomainEl.value : "";
+  if (!domain && emailCustomEl) domain = emailCustomEl.value.trim();
+  var email = emailId ? (emailId + "@" + domain) : "";
   sendAction("contact", { contact_type: contactType, email: email, message: msg });
   closeContactModal();
+}
+
+function onEmailDomainChange() {
+  var domainEl = document.getElementById("contactEmailDomain");
+  var customEl = document.getElementById("contactEmailCustom");
+  var resetBtn = document.getElementById("emailDomainReset");
+  if (!domainEl || !customEl) return;
+  if (domainEl.value === "") {
+    domainEl.style.display = "none";
+    customEl.style.display = "block";
+    if (resetBtn) resetBtn.style.display = "flex";
+    customEl.focus();
+  }
+}
+
+function resetEmailDomain() {
+  var domainEl = document.getElementById("contactEmailDomain");
+  var customEl = document.getElementById("contactEmailCustom");
+  var resetBtn = document.getElementById("emailDomainReset");
+  if (domainEl) { domainEl.value = "naver.com"; domainEl.style.display = ""; }
+  if (customEl) { customEl.style.display = "none"; customEl.value = ""; }
+  if (resetBtn) resetBtn.style.display = "none";
 }
 
 /* ══════════════════════════════════════════════════════

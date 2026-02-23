@@ -94,21 +94,22 @@ def test_dead_hamster_ignores_actions():
 # ═══════════════════════════════════════════════════════
 
 def test_tick_single():
+    """단일 틱: 랜덤 편차(±30%) + 성장 배율(baby=0.8x) 적용"""
     h = Hamster("틱")
     h.tick()
-    assert h.hunger == INITIAL_STAT - TICK_DECAY
-    assert h.happiness == INITIAL_STAT - TICK_DECAY
-    assert h.cleanliness == INITIAL_STAT - TICK_DECAY
+    # baby stage: 7 * 0.8 * [0.7, 1.3] → round(3.92)~round(7.28) → 4~7
+    assert STAT_MIN <= h.hunger <= INITIAL_STAT
+    assert h.hunger < INITIAL_STAT  # 반드시 감소
     assert h.age == 1
     print("✅ 3-1. 단일 틱 테스트 통과")
 
 def test_tick_multiple_minutes():
+    """다중 틱: 랜덤 편차 + 성장 배율 적용"""
     h = Hamster("시간")
     h.tick(3)
-    expected = INITIAL_STAT - TICK_DECAY * 3
-    assert h.hunger == expected
-    assert h.happiness == expected
-    assert h.cleanliness == expected
+    # baby stage: 7*3 * 0.8 * [0.7, 1.3] → round(11.76)~round(21.84)
+    assert STAT_MIN <= h.hunger <= INITIAL_STAT
+    assert h.hunger < INITIAL_STAT  # 반드시 감소
     assert h.age == 3
     print("✅ 3-2. 다중 분 틱 테스트 통과")
 
@@ -213,11 +214,12 @@ def test_serialization():
 # ═══════════════════════════════════════════════════════
 
 def test_perform_action():
+    """perform_action: 액션 + 틱 + 선택적 이벤트, 반환값 (logs, event_msg)"""
     h = create_hamster("로직")
-    logs = perform_action(h, "feed")
-    assert len(logs) == 2  # 액션 로그 + 틱 로그
-    assert h.hunger == INITIAL_STAT + ACTION_BOOST - TICK_DECAY
-    assert h.happiness == INITIAL_STAT - TICK_DECAY
+    logs, event_msg = perform_action(h, "feed")
+    assert len(logs) >= 2  # 액션 로그 + 틱 로그 (+ 선택적 이벤트)
+    assert h.hunger > INITIAL_STAT  # feed로 증가 후 tick 감소해도 여전히 초기값보다 높음
+    assert h.happiness < INITIAL_STAT  # tick으로 감소
     print("✅ 7. perform_action() 테스트 통과")
 
 
@@ -235,10 +237,11 @@ def test_auto_decay_no_elapsed():
     print("✅ 8-1. 자동 감소 (경과 없음) 테스트 통과")
 
 def test_auto_decay_elapsed():
+    """자동 감소: 3분 경과 시 랜덤 편차 적용"""
     h = Hamster("자동2")
     fake_past = time.time() - 180  # 3분 전
     new_time, logs = apply_auto_decay(h, fake_past)
-    assert h.hunger == INITIAL_STAT - TICK_DECAY * 3
+    assert h.hunger < INITIAL_STAT  # 반드시 감소
     assert h.age == 3
     assert len(logs) >= 1
     print("✅ 8-2. 자동 감소 (3분 경과) 테스트 통과")

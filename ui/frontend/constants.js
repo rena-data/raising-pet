@@ -129,9 +129,36 @@ const DIFFICULTY_DESCS = {
 };
 
 /* ══════════════════════════════════════════════════════
-   DECAY CONSTANT
+   TITLE SYSTEM
    ══════════════════════════════════════════════════════ */
-const DECAY_PER_SEC = 7 / 60;  /* 7 per minute */
+const TITLES = [
+  [100, "🏆 전설의 집사"],
+  [80, "👑 동물 마스터"],
+  [60, "⭐ 프로 집사"],
+  [40, "🎖️ 베테랑 집사"],
+  [25, "📋 3일차 집사"],
+  [15, "🔰 초보 집사"],
+  [0, "💀 학대범"],
+];
+
+function getTitle(age) {
+  for (var i = 0; i < TITLES.length; i++) {
+    if (age >= TITLES[i][0]) return TITLES[i][1];
+  }
+  return TITLES[TITLES.length - 1][1];
+}
+
+/* ══════════════════════════════════════════════════════
+   DECAY CONSTANT (growth-stage aware)
+   ══════════════════════════════════════════════════════ */
+const GROWTH_DECAY_MULT = { baby: 0.8, child: 1.0, teen: 1.3, adult: 1.6 };
+const DECAY_PER_SEC = 7 / 60;  /* base: 7 per minute */
+
+function getDecayPerSec(age) {
+  var stage = getGrowthStage(age);
+  var mult = GROWTH_DECAY_MULT[stage] || 1.0;
+  return (7 * mult) / 60;
+}
 
 /* ══════════════════════════════════════════════════════
    UTILITY FUNCTIONS

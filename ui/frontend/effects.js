@@ -157,9 +157,10 @@ function startDecayAnimation(hunger, happiness, cleanliness) {
 
   window._decayTimer = setInterval(() => {
     const ds = window._decayStats;
-    ds.hunger = Math.max(0, ds.hunger - DECAY_PER_SEC);
-    ds.happiness = Math.max(0, ds.happiness - DECAY_PER_SEC);
-    ds.cleanliness = Math.max(0, ds.cleanliness - DECAY_PER_SEC);
+    const decayRate = getDecayPerSec(window._lastRenderedAge || 0);
+    ds.hunger = Math.max(0, ds.hunger - decayRate);
+    ds.happiness = Math.max(0, ds.happiness - decayRate);
+    ds.cleanliness = Math.max(0, ds.cleanliness - decayRate);
 
     /* 바 너비 업데이트 */
     const bH = document.querySelector("#bar-hunger .status-bar-fill");

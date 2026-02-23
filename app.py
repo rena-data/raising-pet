@@ -147,8 +147,10 @@ def handle_action(result: dict) -> bool:
     elif action in ("feed", "play", "clean"):
         hamster = st.session_state.hamster
         if hamster and hamster.is_alive:
-            new_logs = perform_action(hamster, action)
+            new_logs, event_msg = perform_action(hamster, action)
             st.session_state.logs.extend(new_logs)
+            if event_msg:
+                st.session_state.toast = event_msg
             return True
 
     elif action == "contact":

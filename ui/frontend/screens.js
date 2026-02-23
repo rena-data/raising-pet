@@ -204,17 +204,19 @@ function renderMemorialCard(h, deathReason, logs) {
   const animalName = ANIMAL_NAMES[animal] || "햄스터";
   const stage = getGrowthStage(h.age);
   const stageLabel = getGrowthThresholds()[stage].label;
+  const title = getTitle(h.age);
   const acts = countActions(logs);
   const now = new Date();
   const dateStr = now.getFullYear() + "." + String(now.getMonth()+1).padStart(2,"0") + "." + String(now.getDate()).padStart(2,"0");
 
   return `
-  <div class="memorial-card" id="memorialCard">
+  <div class="memorial-card" id="memorialCard" data-age="${h.age}" data-title="${escHtml(title)}">
     <div class="memorial-stars">${generateStars(25)}</div>
     <div class="memorial-header">In Loving Memory</div>
     <div class="memorial-svg">${buildAnimalSVG(animal, "dead", h.age)}</div>
     <div class="memorial-name">${emoji} ${escHtml(h.name)}</div>
     <div class="memorial-species">${animalName} · ${stageLabel}</div>
+    <div class="memorial-title">${title}</div>
     <div class="memorial-divider"></div>
     <div class="memorial-cause">${escHtml(deathReason)}(으)로 떠남</div>
     <div class="memorial-age">${h.age}턴의 짧은 생을 마감하다</div>
@@ -225,35 +227,70 @@ function renderMemorialCard(h, deathReason, logs) {
     </div>
     <div class="memorial-divider"></div>
     <div class="memorial-date">${dateStr}</div>
-    <div class="share-row">
-      <button class="share-btn" onclick="shareMemorial('twitter')">𝕏 공유</button>
-      <button class="share-btn" onclick="shareMemorial('url')">🔗 링크 복사</button>
-      <button class="share-btn copy-btn" onclick="shareMemorial('text')">📋 텍스트 복사</button>
+    <div class="share-section">
+      <div class="share-label">공유하기</div>
+      <div class="share-row">
+        <button class="share-icon s-x" onclick="shareMemorial('twitter')" title="X (twitter)"><span>𝕏</span></button>
+        <button class="share-icon s-fb" onclick="shareMemorial('facebook')" title="Facebook"><span>f</span></button>
+        <button class="share-icon s-kakao" onclick="shareMemorial('kakao')" title="카카오톡 (텍스트 복사)"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 3C6.48 3 2 6.54 2 10.86c0 2.8 1.86 5.27 4.66 6.67l-.9 3.33c-.08.28.24.52.48.36l3.9-2.57c.6.09 1.22.14 1.86.14 5.52 0 10-3.54 10-7.93S17.52 3 12 3z"/></svg></button>
+        <button class="share-icon s-insta" onclick="shareMemorial('instagram')" title="Instagram (텍스트 복사)"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M7.5 2h9A5.5 5.5 0 0 1 22 7.5v9a5.5 5.5 0 0 1-5.5 5.5h-9A5.5 5.5 0 0 1 2 16.5v-9A5.5 5.5 0 0 1 7.5 2zm0 2A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20h9a3.5 3.5 0 0 0 3.5-3.5v-9A3.5 3.5 0 0 0 16.5 4h-9zM12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm4.75-2.75a.88.88 0 1 1 0 1.75.88.88 0 0 1 0-1.75z"/></svg></button>
+        <button class="share-icon s-blog" onclick="shareMemorial('blog')" title="네이버 블로그"><span>N</span></button>
+      </div>
+      <div class="share-row-sub">
+        <button class="share-btn-text s-copy" onclick="shareMemorial('url')">🔗 링크 복사</button>
+        <button class="share-btn-text s-copy" onclick="shareMemorial('text')">📋 텍스트 복사</button>
+      </div>
     </div>
   </div>`;
 }
 
-function shareMemorial(type) {
+function _getShareData() {
   const card = document.getElementById("memorialCard");
-  if (!card) return;
+  if (!card) return null;
   const name = card.querySelector(".memorial-name")?.textContent || "";
   const cause = card.querySelector(".memorial-cause")?.textContent || "";
-  const age = card.querySelector(".memorial-age")?.textContent || "";
+  const ageText = card.querySelector(".memorial-age")?.textContent || "";
+  const title = card.dataset.title || "";
+  const ageNum = card.dataset.age || "0";
   const stats = card.querySelectorAll(".memorial-stat-val");
   const feedN = stats[0]?.textContent || "0";
   const playN = stats[1]?.textContent || "0";
   const cleanN = stats[2]?.textContent || "0";
+  const shareUrl = window.location.href;
 
-  const text = `💀 추모합니다\n\n${name}\n${cause}\n${age}\n\n🍖 밥 ${feedN}회 | 🎾 놀기 ${playN}회 | 🛁 씻기기 ${cleanN}회\n\n#킹받는펫키우기 #동물키우기 #다마고치`;
+  const snsText = `🪦 ${name}\n칭호: ${title}\n${cause}\n${ageText}\n\n🍖${feedN} 🎾${playN} 🛁${cleanN}\n\n나는 ${ageNum}턴 버텼다. 너는 몇 턴?\n\n#킹받는펫키우기 #동물키우기챌린지`;
+
+  const blogText = `🪦 추모합니다 — ${name}\n\n칭호: ${title}\n${cause}\n${ageText}\n\n🍖 밥 ${feedN}회 | 🎾 놀기 ${playN}회 | 🛁 씻기기 ${cleanN}회\n\n이 킹받는 게임에서 나는 ${ageNum}턴을 버텼습니다.\n몇 턴까지 살릴 수 있을까요? 도전해보세요!\n\n#킹받는펫키우기 #동물키우기챌린지 #다마고치`;
+
+  return { name, title, cause, ageText, ageNum, feedN, playN, cleanN, shareUrl, snsText, blogText };
+}
+
+function shareMemorial(type) {
+  const d = _getShareData();
+  if (!d) return;
 
   if (type === "twitter") {
-    const url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(text);
-    window.open(url, "_blank");
+    window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(d.snsText), "_blank");
+  } else if (type === "facebook") {
+    window.open("https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(d.shareUrl) + "&quote=" + encodeURIComponent(d.snsText), "_blank");
+  } else if (type === "kakao") {
+    navigator.clipboard.writeText(d.snsText + "\n\n" + d.shareUrl)
+      .then(() => showToast("💬 텍스트를 복사했어요! 카카오톡에 붙여넣기 해주세요"))
+      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+  } else if (type === "instagram") {
+    navigator.clipboard.writeText(d.snsText)
+      .then(() => showToast("📷 텍스트를 복사했어요! 인스타그램 스토리에 붙여넣기 해주세요"))
+      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+  } else if (type === "blog") {
+    window.open("https://share.naver.com/web/shareView?url=" + encodeURIComponent(d.shareUrl) + "&title=" + encodeURIComponent(d.blogText), "_blank");
   } else if (type === "text") {
-    navigator.clipboard.writeText(text).then(() => showToast("📋 클립보드에 복사했어요!")).catch(() => showToast("⚠️ 복사에 실패했어요"));
+    navigator.clipboard.writeText(d.snsText)
+      .then(() => showToast("📋 클립보드에 복사했어요!"))
+      .catch(() => showToast("⚠️ 복사에 실패했어요"));
   } else if (type === "url") {
-    const shareUrl = window.location.href;
-    navigator.clipboard.writeText(shareUrl + "\n\n" + text).then(() => showToast("🔗 링크와 텍스트를 복사했어요!")).catch(() => showToast("⚠️ 복사에 실패했어요"));
+    navigator.clipboard.writeText(d.shareUrl + "\n\n" + d.snsText)
+      .then(() => showToast("🔗 링크와 텍스트를 복사했어요!"))
+      .catch(() => showToast("⚠️ 복사에 실패했어요"));
   }
 }
 
@@ -328,7 +365,21 @@ function renderContactModal() {
         </div>
         <div class="contact-field">
           <label class="contact-label">이메일 (선택)</label>
-          <input class="fancy-input contact-input" id="contactEmail" type="email" placeholder="회신받을 이메일 주소" />
+          <div class="email-combo">
+            <input class="fancy-input email-id" id="contactEmailId" type="text" placeholder="아이디" />
+            <span class="email-at">@</span>
+            <select class="fancy-select email-domain" id="contactEmailDomain" onchange="onEmailDomainChange()">
+              <option value="naver.com">naver.com</option>
+              <option value="gmail.com">gmail.com</option>
+              <option value="daum.net">daum.net</option>
+              <option value="kakao.com">kakao.com</option>
+              <option value="hanmail.net">hanmail.net</option>
+              <option value="nate.com">nate.com</option>
+              <option value="">직접 입력</option>
+            </select>
+            <input class="fancy-input email-domain-custom" id="contactEmailCustom" type="text" placeholder="도메인 입력" style="display:none" />
+            <button type="button" class="email-domain-reset" id="emailDomainReset" onclick="resetEmailDomain()" style="display:none">\u2715</button>
+          </div>
         </div>
         <div class="contact-field">
           <label class="contact-label">문의 내용 <span style="color:#E94560">*</span></label>

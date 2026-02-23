@@ -12,7 +12,7 @@ from game.models import Hamster
 SAVE_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
-def perform_action(hamster: Hamster, action: str) -> list[str]:
+def perform_action(hamster: Hamster, action: str) -> tuple[list[str], str | None]:
     """행동을 수행하고 시간을 경과시킨 뒤 로그 메시지 리스트를 반환한다.
 
     Args:
@@ -20,7 +20,7 @@ def perform_action(hamster: Hamster, action: str) -> list[str]:
         action: "feed", "play", "clean" 중 하나
 
     Returns:
-        로그 메시지 리스트
+        (로그 메시지 리스트, 이벤트 메시지 또는 None)
     """
     logs: list[str] = []
 
@@ -33,11 +33,16 @@ def perform_action(hamster: Hamster, action: str) -> list[str]:
 
     logs.append(hamster.tick())
 
+    # 랜덤 이벤트
+    event_msg = hamster.generate_event()
+    if event_msg:
+        logs.append(event_msg)
+
     if not hamster.check_alive():
         reason = hamster.get_death_reason()
         logs.append(f"😭 {hamster.name}이(가) {reason}(으)로 쓰러졌어요... 게임 오버!")
 
-    return logs
+    return logs, event_msg
 
 
 def apply_auto_decay(hamster: Hamster, last_tick_time: float) -> tuple[float, list[str]]:

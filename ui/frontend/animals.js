@@ -1,4 +1,4 @@
-/* animals.js - 동물 SVG 렌더링 */
+/* animals.js - 동물 SVG 렌더링 (다마고치 스타일) */
 
 /* ══════════════════════════════════════════════════════
    SHARED SVG PARTS
@@ -122,303 +122,353 @@ function roomBG() {
     <ellipse cx="282" cy="376" rx="1.5" ry="1.5" fill="#888"/><ellipse cx="296" cy="376" rx="1.5" ry="1.5" fill="#888"/>`;
 }
 
+/* ══════════════════════════════════════════════════════
+   TAMAGOTCHI-STYLE FACE PARTS
+   눈 중심: (155, 192) / (205, 192)
+   입 중심: (180, 222)
+   볼 중심: (130, 210) / (230, 210)
+   ══════════════════════════════════════════════════════ */
 function svgEyes(mood) {
-  if (mood==="happy") return `<path d="M 148 155 Q 157 142 166 155" fill="none" stroke="#2A1A0E" stroke-width="3.5" stroke-linecap="round"/><path d="M 194 155 Q 203 142 212 155" fill="none" stroke="#2A1A0E" stroke-width="3.5" stroke-linecap="round"/>`;
-  if (mood==="normal") return `<g class="eye-blink"><ellipse cx="157" cy="155" rx="12" ry="13" fill="url(#eyeShine)"/><ellipse cx="157" cy="155" rx="10.5" ry="11.5" fill="#2A1A0E"/><ellipse cx="153" cy="149" rx="4.5" ry="5" fill="white" opacity="0.9"/><circle cx="161" cy="160" r="2.5" fill="white" opacity="0.6"/><ellipse cx="203" cy="155" rx="12" ry="13" fill="url(#eyeShine)"/><ellipse cx="203" cy="155" rx="10.5" ry="11.5" fill="#2A1A0E"/><ellipse cx="199" cy="149" rx="4.5" ry="5" fill="white" opacity="0.9"/><circle cx="207" cy="160" r="2.5" fill="white" opacity="0.6"/></g>`;
-  if (mood==="sad") return `<ellipse cx="157" cy="158" rx="11" ry="10" fill="#2A1A0E"/><ellipse cx="154" cy="154" rx="3.5" ry="4" fill="white" opacity="0.8"/><circle cx="160" cy="161" r="2" fill="white" opacity="0.4"/><path d="M 143 142 Q 152 148 168 144" fill="none" stroke="#2A1A0E" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="203" cy="158" rx="11" ry="10" fill="#2A1A0E"/><ellipse cx="200" cy="154" rx="3.5" ry="4" fill="white" opacity="0.8"/><circle cx="206" cy="161" r="2" fill="white" opacity="0.4"/><path d="M 217 142 Q 208 148 192 144" fill="none" stroke="#2A1A0E" stroke-width="2.5" stroke-linecap="round"/>`;
-  return `<line x1="148" y1="147" x2="166" y2="165" stroke="#2A1A0E" stroke-width="4" stroke-linecap="round"/><line x1="166" y1="147" x2="148" y2="165" stroke="#2A1A0E" stroke-width="4" stroke-linecap="round"/><line x1="194" y1="147" x2="212" y2="165" stroke="#2A1A0E" stroke-width="4" stroke-linecap="round"/><line x1="212" y1="147" x2="194" y2="165" stroke="#2A1A0E" stroke-width="4" stroke-linecap="round"/>`;
+  /* happy: ^_^ 아치형 */
+  if (mood==="happy") return `<path d="M 140 190 Q 155 174 170 190" fill="none" stroke="#2A1A0E" stroke-width="3.8" stroke-linecap="round"/><path d="M 190 190 Q 205 174 220 190" fill="none" stroke="#2A1A0E" stroke-width="3.8" stroke-linecap="round"/>`;
+  /* normal: 큰 동그란 눈 + 하이라이트 */
+  if (mood==="normal") return `<g class="eye-blink"><ellipse cx="155" cy="192" rx="15" ry="16" fill="#2A1A0E"/><ellipse cx="150" cy="185" rx="6" ry="6.5" fill="white" opacity="0.92"/><circle cx="161" cy="198" r="3" fill="white" opacity="0.5"/><ellipse cx="205" cy="192" rx="15" ry="16" fill="#2A1A0E"/><ellipse cx="200" cy="185" rx="6" ry="6.5" fill="white" opacity="0.92"/><circle cx="211" cy="198" r="3" fill="white" opacity="0.5"/></g>`;
+  /* sad: 반쯤 감긴 눈 + 슬픈 눈썹 */
+  if (mood==="sad") return `<ellipse cx="155" cy="195" rx="13" ry="11" fill="#2A1A0E"/><ellipse cx="151" cy="190" rx="4.5" ry="5" fill="white" opacity="0.8"/><circle cx="160" cy="200" r="2.5" fill="white" opacity="0.4"/><path d="M 139 182 Q 150 190 170 185" fill="none" stroke="#2A1A0E" stroke-width="2.5" stroke-linecap="round"/><ellipse cx="205" cy="195" rx="13" ry="11" fill="#2A1A0E"/><ellipse cx="201" cy="190" rx="4.5" ry="5" fill="white" opacity="0.8"/><circle cx="210" cy="200" r="2.5" fill="white" opacity="0.4"/><path d="M 221 182 Q 210 190 190 185" fill="none" stroke="#2A1A0E" stroke-width="2.5" stroke-linecap="round"/>`;
+  /* dead: X_X */
+  return `<line x1="143" y1="182" x2="167" y2="202" stroke="#2A1A0E" stroke-width="4.5" stroke-linecap="round"/><line x1="167" y1="182" x2="143" y2="202" stroke="#2A1A0E" stroke-width="4.5" stroke-linecap="round"/><line x1="193" y1="182" x2="217" y2="202" stroke="#2A1A0E" stroke-width="4.5" stroke-linecap="round"/><line x1="217" y1="182" x2="193" y2="202" stroke="#2A1A0E" stroke-width="4.5" stroke-linecap="round"/>`;
 }
 function svgMouth(mood) {
-  if (mood==="happy")  return `<path d="M 168 188 Q 180 202 192 188" fill="#FF9999" fill-opacity="0.3" stroke="#2A1A0E" stroke-width="2" stroke-linecap="round"/>`;
-  if (mood==="normal") return `<path d="M 173 186 Q 180 193 187 186" fill="none" stroke="#2A1A0E" stroke-width="1.8" stroke-linecap="round"/>`;
-  if (mood==="sad")    return `<path d="M 168 195 Q 180 184 192 195" fill="none" stroke="#2A1A0E" stroke-width="2.2" stroke-linecap="round"/>`;
-  return `<path d="M 168 193 Q 180 183 192 193" fill="none" stroke="#2A1A0E" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="184" cy="197" rx="4.5" ry="6" fill="#FF9999" stroke="#CC7777" stroke-width="0.6"/>`;
+  if (mood==="happy")  return `<path d="M 165 222 Q 180 240 195 222" fill="#FF9999" fill-opacity="0.35" stroke="#2A1A0E" stroke-width="2.2" stroke-linecap="round"/>`;
+  if (mood==="normal") return `<path d="M 172 220 Q 180 228 188 220" fill="none" stroke="#2A1A0E" stroke-width="2" stroke-linecap="round"/>`;
+  if (mood==="sad")    return `<path d="M 168 230 Q 180 220 192 230" fill="none" stroke="#2A1A0E" stroke-width="2.2" stroke-linecap="round"/>`;
+  return `<path d="M 167 228 Q 180 218 193 228" fill="none" stroke="#2A1A0E" stroke-width="2.2" stroke-linecap="round"/>`;
 }
 function svgExtras(mood) {
-  if (mood==="happy") return `<g class="sparkle-item"><polygon points="105,95 107,102 114,102 109,107 111,114 105,110 99,114 101,107 96,102 103,102" fill="#FFD700"/></g><g class="sparkle-item"><polygon points="258,88 259.5,92 263,92 260,95 261.5,99 258,96.5 254.5,99 256,95 253,92 256.5,92" fill="#FFD700"/></g><g class="sparkle-item"><polygon points="270,120 271,123 274,123 272,125 273,128 270,126 267,128 268,125 266,123 269,123" fill="#FFD700"/></g>`;
-  if (mood==="sad") return `<g class="tear-item"><ellipse cx="147" cy="172" rx="3" ry="6" fill="#87CEEB" opacity="0.55"/></g><g class="tear-item"><ellipse cx="213" cy="170" rx="3" ry="6" fill="#87CEEB" opacity="0.55"/></g><g class="tear-item"><ellipse cx="149" cy="182" rx="2" ry="3.5" fill="#87CEEB" opacity="0.3"/></g>`;
-  if (mood==="dead") return `<g class="soul-item" opacity="0.4"><path d="M 180 82 Q 177 60 172 48 Q 170 42 175 44 Q 180 40 185 44 Q 190 42 188 48 Q 183 60 180 82" fill="#CCC" stroke="#AAA" stroke-width="0.5"/><circle cx="178" cy="54" r="1.2" fill="#888"/><circle cx="183" cy="52" r="1.2" fill="#888"/><path d="M 176 58 Q 180 61 184 58" fill="none" stroke="#888" stroke-width="0.7"/></g>`;
+  if (mood==="happy") return `<g class="sparkle-item"><polygon points="100,138 102,145 109,145 104,150 106,157 100,153 94,157 96,150 91,145 98,145" fill="#FFD700"/></g><g class="sparkle-item"><polygon points="260,130 261.5,134 265,134 262,137 263.5,141 260,138.5 256.5,141 258,137 255,134 258.5,134" fill="#FFD700"/></g><g class="sparkle-item"><polygon points="268,160 269,163 272,163 270,165 271,168 268,166 265,168 266,165 264,163 267,163" fill="#FFD700"/></g>`;
+  if (mood==="sad") return `<g class="tear-item"><ellipse cx="143" cy="212" rx="3.5" ry="7" fill="#87CEEB" opacity="0.55"/></g><g class="tear-item"><ellipse cx="217" cy="210" rx="3.5" ry="7" fill="#87CEEB" opacity="0.55"/></g><g class="tear-item"><ellipse cx="145" cy="225" rx="2.5" ry="4" fill="#87CEEB" opacity="0.3"/></g>`;
+  if (mood==="dead") return `<g class="soul-item" opacity="0.4"><path d="M 180 115 Q 177 93 172 81 Q 170 75 175 77 Q 180 73 185 77 Q 190 75 188 81 Q 183 93 180 115" fill="#CCC" stroke="#AAA" stroke-width="0.5"/><circle cx="178" cy="87" r="1.2" fill="#888"/><circle cx="183" cy="85" r="1.2" fill="#888"/><path d="M 176 91 Q 180 94 184 91" fill="none" stroke="#888" stroke-width="0.7"/></g>`;
   return "";
 }
 function cheeks(mood, p) {
-  const o = mood==="happy" ? 0.55 : mood==="normal" ? 0.35 : 0;
-  return o ? `<ellipse cx="137" cy="175" rx="12" ry="8" fill="${p.cheek}" opacity="${o}"/><ellipse cx="223" cy="175" rx="12" ry="8" fill="${p.cheek}" opacity="${o}"/>` : "";
+  const o = mood==="happy" ? 0.6 : mood==="normal" ? 0.4 : 0;
+  return o ? `<ellipse cx="130" cy="210" rx="14" ry="10" fill="${p.cheek}" opacity="${o}"/><ellipse cx="230" cy="210" rx="14" ry="10" fill="${p.cheek}" opacity="${o}"/>` : "";
 }
 
 /* ══════════════════════════════════════════════════════
-   HAMSTER BODY
+   HAMSTER BODY (다마고치 블롭)
+   특징: 둥근 귀, 통통한 볼, 작은 꼬리
    ══════════════════════════════════════════════════════ */
 function hamsterBody(mood, p) {
   return `
-    <circle cx="248" cy="290" r="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
-    <ellipse cx="148" cy="318" rx="18" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/><ellipse cx="212" cy="318" rx="18" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
-    <circle cx="138" cy="320" r="2" fill="${p.furD}" opacity="0.3"/><circle cx="145" cy="322" r="2" fill="${p.furD}" opacity="0.3"/><circle cx="219" cy="322" r="2" fill="${p.furD}" opacity="0.3"/><circle cx="226" cy="320" r="2" fill="${p.furD}" opacity="0.3"/>
-    <ellipse cx="180" cy="275" rx="70" ry="58" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.2"/><ellipse cx="163" cy="255" rx="25" ry="18" fill="white" opacity="0.1"/>
-    <ellipse cx="180" cy="285" rx="48" ry="40" fill="url(#belly)"/><path d="M 180 255 Q 180 290 180 315" fill="none" stroke="${p.furD}" stroke-width="0.8" opacity="0.15"/>
-    <ellipse cx="125" cy="270" rx="12" ry="16" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(20,125,270)"/>
-    <ellipse cx="235" cy="270" rx="12" ry="16" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(-20,235,270)"/>
-    <ellipse cx="138" cy="115" rx="20" ry="24" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(-10,138,115)"/><ellipse cx="138" cy="115" rx="12" ry="16" fill="${p.earIn}" opacity="0.6" transform="rotate(-10,138,115)"/>
-    <ellipse cx="222" cy="115" rx="20" ry="24" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(10,222,115)"/><ellipse cx="222" cy="115" rx="12" ry="16" fill="${p.earIn}" opacity="0.6" transform="rotate(10,222,115)"/>
-    <ellipse cx="180" cy="155" rx="65" ry="60" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.2"/><ellipse cx="162" cy="128" rx="30" ry="22" fill="white" opacity="0.18"/>
-    <ellipse cx="180" cy="172" rx="50" ry="38" fill="${p.belly}" opacity="0.6"/>
-    <path d="M 135 155 Q 130 175 140 190" fill="none" stroke="${p.furD}" stroke-width="0.8" opacity="0.2"/><path d="M 225 155 Q 230 175 220 190" fill="none" stroke="${p.furD}" stroke-width="0.8" opacity="0.2"/>
-    <path d="M 165 118 Q 180 132 195 118" fill="none" stroke="${p.furD}" stroke-width="2" stroke-linecap="round" opacity="0.3"/>
+    <!-- 꼬리 -->
+    <circle cx="252" cy="250" r="9" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
+    <!-- 발 -->
+    <ellipse cx="150" cy="298" rx="20" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
+    <ellipse cx="210" cy="298" rx="20" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
+    <circle cx="142" cy="300" r="2.5" fill="${p.furD}" opacity="0.2"/><circle cx="150" cy="302" r="2.5" fill="${p.furD}" opacity="0.2"/>
+    <circle cx="218" cy="302" r="2.5" fill="${p.furD}" opacity="0.2"/><circle cx="226" cy="300" r="2.5" fill="${p.furD}" opacity="0.2"/>
+    <!-- 블롭 몸통 -->
+    <ellipse cx="180" cy="228" rx="82" ry="78" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.5"/>
+    <ellipse cx="168" cy="195" rx="28" ry="18" fill="white" opacity="0.08"/>
+    <!-- 배 -->
+    <ellipse cx="180" cy="240" rx="56" ry="50" fill="url(#belly)"/>
+    <!-- 팔 (미니 스텁) -->
+    <ellipse cx="106" cy="236" rx="16" ry="11" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(-12,106,236)"/>
+    <ellipse cx="254" cy="236" rx="16" ry="11" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(12,254,236)"/>
+    <!-- 귀 (둥근) -->
+    <ellipse cx="133" cy="155" rx="20" ry="22" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(-8,133,155)"/>
+    <ellipse cx="133" cy="155" rx="12" ry="14" fill="${p.earIn}" opacity="0.6" transform="rotate(-8,133,155)"/>
+    <ellipse cx="227" cy="155" rx="20" ry="22" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(8,227,155)"/>
+    <ellipse cx="227" cy="155" rx="12" ry="14" fill="${p.earIn}" opacity="0.6" transform="rotate(8,227,155)"/>
+    <!-- 얼굴 -->
     ${svgEyes(mood)}${cheeks(mood,p)}
-    <ellipse cx="180" cy="175" rx="5" ry="4" fill="url(#nose)"/><ellipse cx="178" cy="173" rx="1.8" ry="1.2" fill="white" opacity="0.5"/>
-    <line x1="138" y1="170" x2="160" y2="175" stroke="${p.furD}" stroke-width="0.8" opacity="0.4" stroke-linecap="round"/><line x1="135" y1="178" x2="160" y2="178" stroke="${p.furD}" stroke-width="0.8" opacity="0.4" stroke-linecap="round"/><line x1="138" y1="186" x2="160" y2="181" stroke="${p.furD}" stroke-width="0.8" opacity="0.4" stroke-linecap="round"/>
-    <line x1="200" y1="175" x2="222" y2="170" stroke="${p.furD}" stroke-width="0.8" opacity="0.4" stroke-linecap="round"/><line x1="200" y1="178" x2="225" y2="178" stroke="${p.furD}" stroke-width="0.8" opacity="0.4" stroke-linecap="round"/><line x1="200" y1="181" x2="222" y2="186" stroke="${p.furD}" stroke-width="0.8" opacity="0.4" stroke-linecap="round"/>
+    <!-- 코 -->
+    <ellipse cx="180" cy="210" rx="5.5" ry="4.5" fill="url(#nose)"/>
+    <ellipse cx="178" cy="208" rx="2" ry="1.3" fill="white" opacity="0.5"/>
     ${svgMouth(mood)}`;
 }
 
 /* ══════════════════════════════════════════════════════
-   RABBIT BODY
+   RABBIT BODY (다마고치 블롭)
+   특징: 길쭉한 귀, 솜뭉치 꼬리, 앞니
    ══════════════════════════════════════════════════════ */
 function rabbitBody(mood, p) {
-  const teeth = (mood==="happy"||mood==="normal") ? `<rect x="176" y="193" width="4" height="6" rx="1.5" fill="white" stroke="${p.furD}" stroke-width="0.5"/><rect x="181" y="193" width="4" height="6" rx="1.5" fill="white" stroke="${p.furD}" stroke-width="0.5"/>` : "";
+  const teeth = (mood==="happy"||mood==="normal") ? `<rect x="175" y="228" width="4.5" height="7" rx="1.5" fill="white" stroke="${p.furD}" stroke-width="0.5"/><rect x="180.5" y="228" width="4.5" height="7" rx="1.5" fill="white" stroke="${p.furD}" stroke-width="0.5"/>` : "";
   return `
-    <circle cx="242" cy="282" r="15" fill="white" stroke="${p.furD}" stroke-width="0.8"/><circle cx="240" cy="279" r="5" fill="white" opacity="0.5"/><circle cx="245" cy="278" r="3" fill="white" opacity="0.3"/>
-    <ellipse cx="145" cy="318" rx="22" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/><ellipse cx="215" cy="318" rx="22" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
-    <circle cx="133" cy="320" r="2.5" fill="${p.earIn}" opacity="0.35"/><circle cx="140" cy="322" r="2.5" fill="${p.earIn}" opacity="0.35"/><circle cx="222" cy="322" r="2.5" fill="${p.earIn}" opacity="0.35"/><circle cx="229" cy="320" r="2.5" fill="${p.earIn}" opacity="0.35"/>
-    <ellipse cx="180" cy="275" rx="65" ry="55" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.2"/><ellipse cx="180" cy="283" rx="45" ry="38" fill="url(#belly)"/>
-    <ellipse cx="128" cy="268" rx="12" ry="15" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(15,128,268)"/><ellipse cx="232" cy="268" rx="12" ry="15" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(-15,232,268)"/>
-    <ellipse cx="152" cy="78" rx="16" ry="50" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(-8,152,78)"/><ellipse cx="152" cy="78" rx="9" ry="40" fill="${p.earIn}" opacity="0.5" transform="rotate(-8,152,78)"/>
-    <ellipse cx="208" cy="78" rx="16" ry="50" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(8,208,78)"/><ellipse cx="208" cy="78" rx="9" ry="40" fill="${p.earIn}" opacity="0.5" transform="rotate(8,208,78)"/>
-    <ellipse cx="180" cy="158" rx="60" ry="56" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.2"/><ellipse cx="165" cy="132" rx="26" ry="20" fill="white" opacity="0.15"/>
-    <ellipse cx="180" cy="172" rx="48" ry="36" fill="${p.belly}" opacity="0.55"/>
+    <!-- 솜뭉치 꼬리 -->
+    <circle cx="252" cy="248" r="14" fill="white" stroke="${p.furD}" stroke-width="0.8"/>
+    <circle cx="249" cy="244" r="5" fill="white" opacity="0.5"/><circle cx="256" cy="243" r="3.5" fill="white" opacity="0.3"/>
+    <!-- 발 -->
+    <ellipse cx="148" cy="300" rx="22" ry="11" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
+    <ellipse cx="212" cy="300" rx="22" ry="11" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
+    <circle cx="138" cy="302" r="2.8" fill="${p.earIn}" opacity="0.3"/><circle cx="146" cy="304" r="2.8" fill="${p.earIn}" opacity="0.3"/>
+    <circle cx="222" cy="304" r="2.8" fill="${p.earIn}" opacity="0.3"/><circle cx="230" cy="302" r="2.8" fill="${p.earIn}" opacity="0.3"/>
+    <!-- 블롭 몸통 -->
+    <ellipse cx="180" cy="232" rx="78" ry="74" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.5"/>
+    <ellipse cx="168" cy="198" rx="26" ry="16" fill="white" opacity="0.08"/>
+    <!-- 배 -->
+    <ellipse cx="180" cy="244" rx="52" ry="46" fill="url(#belly)"/>
+    <!-- 팔 (미니 스텁) -->
+    <ellipse cx="110" cy="240" rx="15" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(-10,110,240)"/>
+    <ellipse cx="250" cy="240" rx="15" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(10,250,240)"/>
+    <!-- 귀 (길쭉!) -->
+    <ellipse cx="150" cy="98" rx="16" ry="55" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(-6,150,98)"/>
+    <ellipse cx="150" cy="98" rx="9" ry="44" fill="${p.earIn}" opacity="0.5" transform="rotate(-6,150,98)"/>
+    <ellipse cx="210" cy="98" rx="16" ry="55" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(6,210,98)"/>
+    <ellipse cx="210" cy="98" rx="9" ry="44" fill="${p.earIn}" opacity="0.5" transform="rotate(6,210,98)"/>
+    <!-- 얼굴 -->
     ${svgEyes(mood)}${cheeks(mood,p)}
-    <path d="M 175 174 Q 180 180 185 174 Q 180 172 175 174Z" fill="url(#nose)"/><circle cx="178" cy="174" r="1.5" fill="white" opacity="0.5"/>
-    <line x1="142" y1="176" x2="163" y2="178" stroke="${p.furD}" stroke-width="0.7" opacity="0.35" stroke-linecap="round"/><line x1="140" y1="183" x2="163" y2="181" stroke="${p.furD}" stroke-width="0.7" opacity="0.35" stroke-linecap="round"/>
-    <line x1="197" y1="178" x2="218" y2="176" stroke="${p.furD}" stroke-width="0.7" opacity="0.35" stroke-linecap="round"/><line x1="197" y1="181" x2="220" y2="183" stroke="${p.furD}" stroke-width="0.7" opacity="0.35" stroke-linecap="round"/>
+    <!-- Y자 코 -->
+    <path d="M 174 209 Q 180 217 186 209 Q 180 206 174 209Z" fill="url(#nose)"/>
+    <circle cx="178" cy="210" r="1.5" fill="white" opacity="0.5"/>
     ${svgMouth(mood)}${teeth}`;
 }
 
 /* ══════════════════════════════════════════════════════
-   CAT BODY
+   CAT BODY (다마고치 블롭)
+   특징: 삼각 귀, S자 꼬리, 수염 점
    ══════════════════════════════════════════════════════ */
 function catBody(mood, p) {
   return `
-    <path d="M 242 270 Q 268 248 278 218 Q 286 192 274 178" fill="none" stroke="url(#fur)" stroke-width="15" stroke-linecap="round"/><path d="M 242 270 Q 268 248 278 218 Q 286 192 274 178" fill="none" stroke="${p.furD}" stroke-width="15.8" stroke-linecap="round" opacity="0.12"/><circle cx="274" cy="180" r="7" fill="${p.furM}"/>
-    <ellipse cx="148" cy="316" rx="16" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/><ellipse cx="212" cy="316" rx="16" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
-    <circle cx="145" cy="318" r="3" fill="${p.earIn}" opacity="0.3"/><circle cx="209" cy="318" r="3" fill="${p.earIn}" opacity="0.3"/>
-    <ellipse cx="180" cy="272" rx="60" ry="52" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.2"/><ellipse cx="180" cy="280" rx="40" ry="35" fill="url(#belly)"/>
-    <ellipse cx="130" cy="268" rx="11" ry="15" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(18,130,268)"/><ellipse cx="230" cy="268" rx="11" ry="15" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(-18,230,268)"/>
-    <circle cx="126" cy="280" r="2.5" fill="${p.earIn}" opacity="0.3"/><circle cx="231" cy="280" r="2.5" fill="${p.earIn}" opacity="0.3"/>
-    <polygon points="132,94 117,140 153,140" fill="url(#fur)" stroke="${p.furD}" stroke-width="1"/><polygon points="132,103 123,136 147,136" fill="${p.earIn}" opacity="0.5"/>
-    <polygon points="228,94 207,140 243,140" fill="url(#fur)" stroke="${p.furD}" stroke-width="1"/><polygon points="228,103 213,136 237,136" fill="${p.earIn}" opacity="0.5"/>
-    <ellipse cx="180" cy="158" rx="58" ry="54" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.2"/><ellipse cx="164" cy="132" rx="25" ry="18" fill="white" opacity="0.15"/>
-    <ellipse cx="180" cy="172" rx="45" ry="34" fill="${p.belly}" opacity="0.5"/>
-    <path d="M 168 128 Q 172 134 168 140" fill="none" stroke="${p.furD}" stroke-width="1.5" opacity="0.2"/><path d="M 192 128 Q 188 134 192 140" fill="none" stroke="${p.furD}" stroke-width="1.5" opacity="0.2"/><path d="M 180 122 L 180 134" fill="none" stroke="${p.furD}" stroke-width="1.2" opacity="0.15"/>
+    <!-- S자 꼬리 -->
+    <path d="M 248 258 Q 275 235 280 205 Q 284 182 272 170" fill="none" stroke="url(#fur)" stroke-width="14" stroke-linecap="round"/>
+    <path d="M 248 258 Q 275 235 280 205 Q 284 182 272 170" fill="none" stroke="${p.furD}" stroke-width="14.6" stroke-linecap="round" opacity="0.1"/>
+    <circle cx="272" cy="172" r="7" fill="${p.furM}"/>
+    <!-- 발 -->
+    <ellipse cx="150" cy="298" rx="18" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
+    <ellipse cx="210" cy="298" rx="18" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
+    <circle cx="147" cy="300" r="2.5" fill="${p.earIn}" opacity="0.3"/>
+    <circle cx="207" cy="300" r="2.5" fill="${p.earIn}" opacity="0.3"/>
+    <!-- 블롭 몸통 -->
+    <ellipse cx="180" cy="230" rx="78" ry="75" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.5"/>
+    <ellipse cx="168" cy="196" rx="26" ry="16" fill="white" opacity="0.08"/>
+    <!-- 배 -->
+    <ellipse cx="180" cy="242" rx="52" ry="46" fill="url(#belly)"/>
+    <!-- 팔 (미니 발) -->
+    <ellipse cx="110" cy="240" rx="15" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(-15,110,240)"/>
+    <circle cx="100" cy="242" r="3" fill="${p.earIn}" opacity="0.3"/>
+    <ellipse cx="250" cy="240" rx="15" ry="10" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(15,250,240)"/>
+    <circle cx="260" cy="242" r="3" fill="${p.earIn}" opacity="0.3"/>
+    <!-- 삼각 귀 -->
+    <polygon points="130,158 113,116 152,132" fill="url(#fur)" stroke="${p.furD}" stroke-width="1"/>
+    <polygon points="132,155 120,124 148,136" fill="${p.earIn}" opacity="0.5"/>
+    <polygon points="230,158 247,116 208,132" fill="url(#fur)" stroke="${p.furD}" stroke-width="1"/>
+    <polygon points="228,155 240,124 212,136" fill="${p.earIn}" opacity="0.5"/>
+    <!-- 얼굴 -->
     ${svgEyes(mood)}${cheeks(mood,p)}
-    <path d="M 176 174 L 180 179 L 184 174 Z" fill="url(#nose)"/><circle cx="178" cy="175" r="1.2" fill="white" opacity="0.4"/>
-    <line x1="128" y1="170" x2="160" y2="176" stroke="${p.furD}" stroke-width="0.8" opacity="0.45" stroke-linecap="round"/><line x1="126" y1="178" x2="160" y2="179" stroke="${p.furD}" stroke-width="0.8" opacity="0.45" stroke-linecap="round"/><line x1="128" y1="186" x2="160" y2="182" stroke="${p.furD}" stroke-width="0.8" opacity="0.45" stroke-linecap="round"/>
-    <line x1="200" y1="176" x2="232" y2="170" stroke="${p.furD}" stroke-width="0.8" opacity="0.45" stroke-linecap="round"/><line x1="200" y1="179" x2="234" y2="178" stroke="${p.furD}" stroke-width="0.8" opacity="0.45" stroke-linecap="round"/><line x1="200" y1="182" x2="232" y2="186" stroke="${p.furD}" stroke-width="0.8" opacity="0.45" stroke-linecap="round"/>
+    <!-- 삼각 코 -->
+    <path d="M 176 209 L 180 215 L 184 209 Z" fill="url(#nose)"/>
+    <circle cx="178" cy="210" r="1.2" fill="white" opacity="0.4"/>
+    <!-- 수염 점 -->
+    <circle cx="144" cy="212" r="1.5" fill="${p.furD}" opacity="0.3"/>
+    <circle cx="140" cy="218" r="1.5" fill="${p.furD}" opacity="0.25"/>
+    <circle cx="148" cy="222" r="1.5" fill="${p.furD}" opacity="0.2"/>
+    <circle cx="216" cy="212" r="1.5" fill="${p.furD}" opacity="0.3"/>
+    <circle cx="220" cy="218" r="1.5" fill="${p.furD}" opacity="0.25"/>
+    <circle cx="212" cy="222" r="1.5" fill="${p.furD}" opacity="0.2"/>
     ${svgMouth(mood)}`;
 }
 
 /* ══════════════════════════════════════════════════════
-   DOG BODY
+   DOG BODY (다마고치 블롭)
+   특징: 늘어진 귀, 목걸이+태그, 꼬리 흔들기
    ══════════════════════════════════════════════════════ */
 function dogBody(mood, p) {
   const wagClass = (mood==="happy") ? "wag" : "";
-  const tongue = (mood==="happy") ? `<ellipse cx="186" cy="200" rx="5" ry="8" fill="#FF8888" stroke="#EE6666" stroke-width="0.5"/>` : "";
+  const tongue = (mood==="happy") ? `<ellipse cx="187" cy="235" rx="5.5" ry="9" fill="#FF8888" stroke="#EE6666" stroke-width="0.5"/>` : "";
   return `
-    <g class="dog-tail ${wagClass}"><path d="M 244 265 Q 260 240 265 215 Q 270 198 262 188" fill="none" stroke="url(#fur)" stroke-width="14" stroke-linecap="round"/><path d="M 244 265 Q 260 240 265 215 Q 270 198 262 188" fill="none" stroke="${p.furD}" stroke-width="14.6" stroke-linecap="round" opacity="0.12"/></g>
-    <ellipse cx="148" cy="318" rx="19" ry="11" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/><ellipse cx="212" cy="318" rx="19" ry="11" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
-    <circle cx="140" cy="320" r="2.5" fill="${p.furD}" opacity="0.25"/><circle cx="148" cy="322" r="2.5" fill="${p.furD}" opacity="0.25"/><circle cx="212" cy="322" r="2.5" fill="${p.furD}" opacity="0.25"/><circle cx="220" cy="320" r="2.5" fill="${p.furD}" opacity="0.25"/>
-    <ellipse cx="180" cy="275" rx="68" ry="58" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.2"/><ellipse cx="163" cy="255" rx="24" ry="18" fill="white" opacity="0.1"/>
-    <ellipse cx="180" cy="283" rx="48" ry="40" fill="url(#belly)"/>
-    <ellipse cx="180" cy="218" rx="48" ry="8" fill="#DD4444" stroke="#BB2222" stroke-width="1"/><circle cx="180" cy="225" r="5" fill="#FFD700" stroke="#DAA520" stroke-width="0.8"/>
-    <ellipse cx="125" cy="272" rx="14" ry="17" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(18,125,272)"/><ellipse cx="235" cy="272" rx="14" ry="17" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(-18,235,272)"/>
-    <ellipse cx="128" cy="158" rx="24" ry="34" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(15,128,158)"/><ellipse cx="128" cy="160" rx="16" ry="26" fill="${p.earIn}" opacity="0.4" transform="rotate(15,128,160)"/>
-    <ellipse cx="232" cy="158" rx="24" ry="34" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(-15,232,158)"/><ellipse cx="232" cy="160" rx="16" ry="26" fill="${p.earIn}" opacity="0.4" transform="rotate(-15,232,160)"/>
-    <ellipse cx="180" cy="155" rx="62" ry="58" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.2"/><ellipse cx="164" cy="130" rx="28" ry="20" fill="white" opacity="0.15"/>
-    <ellipse cx="180" cy="172" rx="35" ry="30" fill="${p.belly}" opacity="0.6"/>
-    <ellipse cx="195" cy="260" rx="20" ry="16" fill="${p.belly}" opacity="0.3" transform="rotate(-15,195,260)"/>
+    <!-- 꼬리 -->
+    <g class="dog-tail ${wagClass}"><path d="M 250 248 Q 268 225 270 200 Q 272 185 264 178" fill="none" stroke="url(#fur)" stroke-width="13" stroke-linecap="round"/><path d="M 250 248 Q 268 225 270 200 Q 272 185 264 178" fill="none" stroke="${p.furD}" stroke-width="13.6" stroke-linecap="round" opacity="0.1"/></g>
+    <!-- 발 -->
+    <ellipse cx="150" cy="300" rx="20" ry="11" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
+    <ellipse cx="210" cy="300" rx="20" ry="11" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8"/>
+    <circle cx="142" cy="302" r="2.8" fill="${p.furD}" opacity="0.2"/><circle cx="150" cy="304" r="2.8" fill="${p.furD}" opacity="0.2"/>
+    <circle cx="218" cy="304" r="2.8" fill="${p.furD}" opacity="0.2"/><circle cx="226" cy="302" r="2.8" fill="${p.furD}" opacity="0.2"/>
+    <!-- 블롭 몸통 -->
+    <ellipse cx="180" cy="228" rx="80" ry="78" fill="url(#fur)" stroke="${p.furD}" stroke-width="1.5"/>
+    <ellipse cx="168" cy="195" rx="28" ry="18" fill="white" opacity="0.08"/>
+    <!-- 배 -->
+    <ellipse cx="180" cy="240" rx="54" ry="48" fill="url(#belly)"/>
+    <!-- 목걸이 + 태그 -->
+    <ellipse cx="180" cy="168" rx="52" ry="8" fill="#DD4444" stroke="#BB2222" stroke-width="1"/>
+    <circle cx="180" cy="176" r="5.5" fill="#FFD700" stroke="#DAA520" stroke-width="0.8"/>
+    <!-- 팔 (미니 스텁) -->
+    <ellipse cx="108" cy="238" rx="16" ry="11" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(-15,108,238)"/>
+    <ellipse cx="252" cy="238" rx="16" ry="11" fill="url(#fur)" stroke="${p.furD}" stroke-width="0.8" transform="rotate(15,252,238)"/>
+    <!-- 늘어진 귀 -->
+    <ellipse cx="118" cy="188" rx="22" ry="34" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(15,118,188)"/>
+    <ellipse cx="118" cy="190" rx="14" ry="26" fill="${p.earIn}" opacity="0.35" transform="rotate(15,118,190)"/>
+    <ellipse cx="242" cy="188" rx="22" ry="34" fill="url(#fur)" stroke="${p.furD}" stroke-width="1" transform="rotate(-15,242,188)"/>
+    <ellipse cx="242" cy="190" rx="14" ry="26" fill="${p.earIn}" opacity="0.35" transform="rotate(-15,242,190)"/>
+    <!-- 얼굴 -->
     ${svgEyes(mood)}${cheeks(mood,p)}
-    <ellipse cx="180" cy="173" rx="7" ry="5.5" fill="#333"/><ellipse cx="178" cy="171" rx="2.5" ry="1.8" fill="white" opacity="0.4"/>
+    <!-- 코 -->
+    <ellipse cx="180" cy="208" rx="8" ry="6" fill="#333"/>
+    <ellipse cx="178" cy="206" rx="2.8" ry="2" fill="white" opacity="0.35"/>
+    <!-- 코 주변 점 -->
+    <circle cx="171" cy="215" r="1.5" fill="${p.furD}" opacity="0.25"/>
+    <circle cx="189" cy="215" r="1.5" fill="${p.furD}" opacity="0.25"/>
+    <circle cx="169" cy="220" r="1.5" fill="${p.furD}" opacity="0.2"/>
+    <circle cx="191" cy="220" r="1.5" fill="${p.furD}" opacity="0.2"/>
     ${tongue}
-    <circle cx="172" cy="178" r="1.2" fill="${p.furD}" opacity="0.3"/><circle cx="188" cy="178" r="1.2" fill="${p.furD}" opacity="0.3"/><circle cx="170" cy="182" r="1.2" fill="${p.furD}" opacity="0.3"/><circle cx="190" cy="182" r="1.2" fill="${p.furD}" opacity="0.3"/>
     ${svgMouth(mood)}`;
 }
 
 /* ══════════════════════════════════════════════════════
-   HUMAN EYES (larger, with sclera + iris + eyebrows)
+   HUMAN EYES (치비 스타일 - 큰 눈 + 눈썹)
    ══════════════════════════════════════════════════════ */
 function humanEyes(mood, p) {
   const browC = p.hair || "#5A3825";
   if (mood==="happy") return `
-    <path d="M 146 160 Q 157 146 168 160" fill="none" stroke="#2A1A0E" stroke-width="3" stroke-linecap="round"/>
-    <path d="M 192 160 Q 203 146 214 160" fill="none" stroke="#2A1A0E" stroke-width="3" stroke-linecap="round"/>
-    <path d="M 144 147 Q 157 139 170 147" fill="none" stroke="${browC}" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M 190 147 Q 203 139 216 147" fill="none" stroke="${browC}" stroke-width="2.5" stroke-linecap="round"/>`;
+    <path d="M 140 190 Q 155 174 170 190" fill="none" stroke="#2A1A0E" stroke-width="3" stroke-linecap="round"/>
+    <path d="M 190 190 Q 205 174 220 190" fill="none" stroke="#2A1A0E" stroke-width="3" stroke-linecap="round"/>
+    <path d="M 138 178 Q 155 170 172 178" fill="none" stroke="${browC}" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M 188 178 Q 205 170 222 178" fill="none" stroke="${browC}" stroke-width="2.5" stroke-linecap="round"/>`;
   if (mood==="normal") return `
     <g class="eye-blink">
-      <ellipse cx="157" cy="160" rx="14" ry="15" fill="white" stroke="#C8B8A8" stroke-width="1"/>
-      <ellipse cx="157" cy="161" rx="9" ry="10" fill="#6B4226"/>
-      <ellipse cx="157" cy="161" rx="5.5" ry="6.5" fill="#2A1A0E"/>
-      <ellipse cx="154" cy="156" rx="3.5" ry="4" fill="white" opacity="0.9"/>
-      <circle cx="160" cy="165" r="2" fill="white" opacity="0.5"/>
-      <ellipse cx="203" cy="160" rx="14" ry="15" fill="white" stroke="#C8B8A8" stroke-width="1"/>
-      <ellipse cx="203" cy="161" rx="9" ry="10" fill="#6B4226"/>
-      <ellipse cx="203" cy="161" rx="5.5" ry="6.5" fill="#2A1A0E"/>
-      <ellipse cx="200" cy="156" rx="3.5" ry="4" fill="white" opacity="0.9"/>
-      <circle cx="206" cy="165" r="2" fill="white" opacity="0.5"/>
+      <ellipse cx="155" cy="192" rx="16" ry="17" fill="white" stroke="#C8B8A8" stroke-width="1"/>
+      <ellipse cx="155" cy="193" rx="10" ry="11" fill="#6B4226"/>
+      <ellipse cx="155" cy="193" rx="6" ry="7" fill="#2A1A0E"/>
+      <ellipse cx="151" cy="187" rx="4" ry="5" fill="white" opacity="0.9"/>
+      <circle cx="160" cy="198" r="2.5" fill="white" opacity="0.5"/>
+      <ellipse cx="205" cy="192" rx="16" ry="17" fill="white" stroke="#C8B8A8" stroke-width="1"/>
+      <ellipse cx="205" cy="193" rx="10" ry="11" fill="#6B4226"/>
+      <ellipse cx="205" cy="193" rx="6" ry="7" fill="#2A1A0E"/>
+      <ellipse cx="201" cy="187" rx="4" ry="5" fill="white" opacity="0.9"/>
+      <circle cx="210" cy="198" r="2.5" fill="white" opacity="0.5"/>
     </g>
-    <path d="M 144 148 Q 157 142 170 148" fill="none" stroke="${browC}" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M 190 148 Q 203 142 216 148" fill="none" stroke="${browC}" stroke-width="2.2" stroke-linecap="round"/>`;
+    <path d="M 138 178 Q 155 172 172 178" fill="none" stroke="${browC}" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M 188 178 Q 205 172 222 178" fill="none" stroke="${browC}" stroke-width="2.2" stroke-linecap="round"/>`;
   if (mood==="sad") return `
-    <ellipse cx="157" cy="162" rx="13" ry="13" fill="white" stroke="#C8B8A8" stroke-width="1"/>
-    <ellipse cx="157" cy="164" rx="8" ry="9" fill="#6B4226"/>
-    <ellipse cx="157" cy="164" rx="5" ry="6" fill="#2A1A0E"/>
-    <ellipse cx="155" cy="160" rx="3" ry="3.5" fill="white" opacity="0.8"/>
-    <ellipse cx="203" cy="162" rx="13" ry="13" fill="white" stroke="#C8B8A8" stroke-width="1"/>
-    <ellipse cx="203" cy="164" rx="8" ry="9" fill="#6B4226"/>
-    <ellipse cx="203" cy="164" rx="5" ry="6" fill="#2A1A0E"/>
-    <ellipse cx="201" cy="160" rx="3" ry="3.5" fill="white" opacity="0.8"/>
-    <path d="M 144 152 Q 153 159 170 155" fill="none" stroke="${browC}" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M 216 152 Q 207 159 190 155" fill="none" stroke="${browC}" stroke-width="2.2" stroke-linecap="round"/>`;
+    <ellipse cx="155" cy="195" rx="14" ry="14" fill="white" stroke="#C8B8A8" stroke-width="1"/>
+    <ellipse cx="155" cy="197" rx="9" ry="10" fill="#6B4226"/>
+    <ellipse cx="155" cy="197" rx="5.5" ry="6.5" fill="#2A1A0E"/>
+    <ellipse cx="152" cy="192" rx="3.5" ry="4" fill="white" opacity="0.8"/>
+    <ellipse cx="205" cy="195" rx="14" ry="14" fill="white" stroke="#C8B8A8" stroke-width="1"/>
+    <ellipse cx="205" cy="197" rx="9" ry="10" fill="#6B4226"/>
+    <ellipse cx="205" cy="197" rx="5.5" ry="6.5" fill="#2A1A0E"/>
+    <ellipse cx="202" cy="192" rx="3.5" ry="4" fill="white" opacity="0.8"/>
+    <path d="M 140 184 Q 152 193 170 188" fill="none" stroke="${browC}" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M 220 184 Q 208 193 190 188" fill="none" stroke="${browC}" stroke-width="2.2" stroke-linecap="round"/>`;
   return `
-    <line x1="148" y1="153" x2="166" y2="169" stroke="#2A1A0E" stroke-width="3.5" stroke-linecap="round"/>
-    <line x1="166" y1="153" x2="148" y2="169" stroke="#2A1A0E" stroke-width="3.5" stroke-linecap="round"/>
-    <line x1="194" y1="153" x2="212" y2="169" stroke="#2A1A0E" stroke-width="3.5" stroke-linecap="round"/>
-    <line x1="212" y1="153" x2="194" y2="169" stroke="#2A1A0E" stroke-width="3.5" stroke-linecap="round"/>`;
+    <line x1="143" y1="182" x2="167" y2="202" stroke="#2A1A0E" stroke-width="4" stroke-linecap="round"/>
+    <line x1="167" y1="182" x2="143" y2="202" stroke="#2A1A0E" stroke-width="4" stroke-linecap="round"/>
+    <line x1="193" y1="182" x2="217" y2="202" stroke="#2A1A0E" stroke-width="4" stroke-linecap="round"/>
+    <line x1="217" y1="182" x2="193" y2="202" stroke="#2A1A0E" stroke-width="4" stroke-linecap="round"/>`;
 }
 
 /* ══════════════════════════════════════════════════════
-   HUMAN BOY BODY
+   HUMAN BOY BODY (치비 스타일 - 큰 머리 + 작은 몸)
    ══════════════════════════════════════════════════════ */
 function humanBody(mood, p) {
   const hairC = p.hair || "#5A3825";
-  const hairH = mood==="dead" ? "#9A8A70" : "#7A5535"; // hair highlight
+  const hairH = mood==="dead" ? "#9A8A70" : "#7A5535";
   const shirtC = p.shirt || "#5B9BD5";
   const shortsC = p.shorts || "#4A6FA5";
   const skinL = p.furL, skinM = p.furM, skinD = p.furD;
-  const armLA = mood==="happy" ? -40 : mood==="sad" ? 12 : 0;
-  const armRA = mood==="happy" ? 40 : mood==="sad" ? -12 : 0;
-  const capTilt = mood==="happy" ? "rotate(-12,180,118)" : mood==="sad" ? "rotate(7,180,118)" : "";
+  const armLA = mood==="happy" ? -30 : mood==="sad" ? 10 : 0;
+  const armRA = mood==="happy" ? 30 : mood==="sad" ? -10 : 0;
+  const capTilt = mood==="happy" ? "rotate(-10,180,128)" : mood==="sad" ? "rotate(6,180,128)" : "";
+  /* 인간 전용 볼 (머리 타원 cx=180 cy=170 rx=56 ry=58 안쪽) */
+  const co = mood==="happy" ? 0.6 : mood==="normal" ? 0.4 : 0;
+  const hCheeks = co ? `<ellipse cx="140" cy="200" rx="11" ry="8" fill="${p.cheek}" opacity="${co}"/><ellipse cx="220" cy="200" rx="11" ry="8" fill="${p.cheek}" opacity="${co}"/>` : "";
+  /* 인간 전용 입 (Y 최대 222 이내) */
+  const hMouth = mood==="happy" ? `<path d="M 168 212 Q 180 224 192 212" fill="#FF9999" fill-opacity="0.35" stroke="#2A1A0E" stroke-width="2.2" stroke-linecap="round"/>`
+    : mood==="normal" ? `<path d="M 173 210 Q 180 217 187 210" fill="none" stroke="#2A1A0E" stroke-width="2" stroke-linecap="round"/>`
+    : mood==="sad" ? `<path d="M 170 220 Q 180 212 190 220" fill="none" stroke="#2A1A0E" stroke-width="2.2" stroke-linecap="round"/>`
+    : `<path d="M 170 218 Q 180 210 190 218" fill="none" stroke="#2A1A0E" stroke-width="2.2" stroke-linecap="round"/>`;
 
   return `
-    <!-- === LEGS === -->
-    <ellipse cx="165" cy="320" rx="10" ry="22" fill="${skinL}" stroke="${skinD}" stroke-width="0.8"/>
-    <ellipse cx="195" cy="320" rx="10" ry="22" fill="${skinL}" stroke="${skinD}" stroke-width="0.8"/>
-    <!-- knee blush -->
-    <ellipse cx="165" cy="322" rx="6" ry="4" fill="${p.cheek}" opacity="0.15"/>
-    <ellipse cx="195" cy="322" rx="6" ry="4" fill="${p.cheek}" opacity="0.15"/>
-    <!-- bandaid on knee -->
-    <rect x="189" y="318" width="12" height="7" rx="2" fill="#FADADD" stroke="#EEB8B8" stroke-width="0.5" transform="rotate(-8,195,322)"/>
-    <line x1="192" y1="320" x2="192" y2="324" stroke="#EEB8B8" stroke-width="0.4" transform="rotate(-8,195,322)"/>
-    <line x1="196" y1="320" x2="196" y2="324" stroke="#EEB8B8" stroke-width="0.4" transform="rotate(-8,195,322)"/>
+    <!-- === 다리 === -->
+    <ellipse cx="165" cy="302" rx="9" ry="18" fill="${skinL}" stroke="${skinD}" stroke-width="0.8"/>
+    <ellipse cx="195" cy="302" rx="9" ry="18" fill="${skinL}" stroke="${skinD}" stroke-width="0.8"/>
+    <ellipse cx="165" cy="305" rx="5" ry="3" fill="${p.cheek}" opacity="0.15"/>
+    <ellipse cx="195" cy="305" rx="5" ry="3" fill="${p.cheek}" opacity="0.15"/>
+    <!-- 반창고 -->
+    <rect x="190" y="300" width="10" height="6" rx="2" fill="#FADADD" stroke="#EEB8B8" stroke-width="0.5" transform="rotate(-8,195,303)"/>
 
-    <!-- === SHOES === -->
-    <path d="M 152 336 Q 152 330 160 330 L 172 330 Q 180 330 180 336 Q 180 346 166 346 Q 152 346 152 336Z" fill="#E85050" stroke="#C03030" stroke-width="1"/>
-    <path d="M 182 336 Q 182 330 190 330 L 202 330 Q 210 330 210 336 Q 210 346 196 346 Q 182 346 182 336Z" fill="#E85050" stroke="#C03030" stroke-width="1"/>
-    <!-- shoe sole -->
-    <path d="M 154 342 Q 166 348 178 342" fill="none" stroke="#A02020" stroke-width="1.5" opacity="0.35"/>
-    <path d="M 184 342 Q 196 348 208 342" fill="none" stroke="#A02020" stroke-width="1.5" opacity="0.35"/>
-    <!-- shoe shine -->
-    <ellipse cx="162" cy="334" rx="5" ry="2.5" fill="white" opacity="0.2"/>
-    <ellipse cx="192" cy="334" rx="5" ry="2.5" fill="white" opacity="0.2"/>
-    <!-- laces -->
-    <path d="M 163 333 L 169 333" stroke="white" stroke-width="1" stroke-linecap="round" opacity="0.6"/>
-    <path d="M 163 336 L 169 336" stroke="white" stroke-width="1" stroke-linecap="round" opacity="0.5"/>
-    <path d="M 193 333 L 199 333" stroke="white" stroke-width="1" stroke-linecap="round" opacity="0.6"/>
-    <path d="M 193 336 L 199 336" stroke="white" stroke-width="1" stroke-linecap="round" opacity="0.5"/>
+    <!-- === 신발 === -->
+    <path d="M 153 316 Q 153 310 160 310 L 172 310 Q 178 310 178 316 Q 178 324 165 324 Q 153 324 153 316Z" fill="#E85050" stroke="#C03030" stroke-width="1"/>
+    <path d="M 183 316 Q 183 310 190 310 L 202 310 Q 208 310 208 316 Q 208 324 195 324 Q 183 324 183 316Z" fill="#E85050" stroke="#C03030" stroke-width="1"/>
+    <ellipse cx="164" cy="314" rx="4" ry="2" fill="white" opacity="0.2"/>
+    <ellipse cx="194" cy="314" rx="4" ry="2" fill="white" opacity="0.2"/>
+    <path d="M 163 313 L 168 313" stroke="white" stroke-width="0.8" stroke-linecap="round" opacity="0.5"/>
+    <path d="M 193 313 L 198 313" stroke="white" stroke-width="0.8" stroke-linecap="round" opacity="0.5"/>
 
-    <!-- === SHORTS === -->
-    <ellipse cx="180" cy="293" rx="34" ry="16" fill="${shortsC}"/>
-    <ellipse cx="168" cy="303" rx="16" ry="10" fill="${shortsC}"/>
-    <ellipse cx="192" cy="303" rx="16" ry="10" fill="${shortsC}"/>
-    <!-- waistband -->
-    <ellipse cx="180" cy="282" rx="32" ry="5" fill="${shortsC}" stroke="${skinD}" stroke-width="0.4" opacity="0.7"/>
-    <!-- center line -->
-    <line x1="180" y1="284" x2="180" y2="310" stroke="${skinD}" stroke-width="0.5" opacity="0.1"/>
-    <!-- pocket -->
-    <path d="M 156 288 Q 158 298 166 298 L 166 288" fill="none" stroke="white" stroke-width="0.8" opacity="0.2" stroke-linecap="round"/>
+    <!-- === 반바지 === -->
+    <ellipse cx="180" cy="280" rx="28" ry="12" fill="${shortsC}"/>
+    <ellipse cx="168" cy="288" rx="13" ry="8" fill="${shortsC}"/>
+    <ellipse cx="192" cy="288" rx="13" ry="8" fill="${shortsC}"/>
+    <ellipse cx="180" cy="272" rx="26" ry="4" fill="${shortsC}" stroke="${skinD}" stroke-width="0.3" opacity="0.7"/>
 
-    <!-- === T-SHIRT === -->
-    <ellipse cx="180" cy="256" rx="35" ry="32" fill="${shirtC}"/>
-    <!-- shirt highlight -->
-    <ellipse cx="172" cy="244" rx="14" ry="10" fill="white" opacity="0.08"/>
-    <!-- collar -->
-    <path d="M 167 230 Q 174 238 180 238 Q 186 238 193 230" fill="${skinL}" stroke="${skinD}" stroke-width="0.6" opacity="0.4"/>
-    <!-- star design -->
-    <polygon points="180,245 183,254 191,254 184,259 187,268 180,263 173,268 176,259 169,254 177,254" fill="#FFD700" opacity="0.6"/>
-    <polygon points="180,247 182,253 188,253 183,257 185,264 180,261 175,264 177,257 172,253 178,253" fill="#FFEB80" opacity="0.3"/>
-    <!-- shirt bottom edge -->
-    <path d="M 150 280 Q 180 290 210 280" fill="none" stroke="${skinD}" stroke-width="0.6" opacity="0.12"/>
+    <!-- === 티셔츠 === -->
+    <ellipse cx="180" cy="254" rx="30" ry="26" fill="${shirtC}"/>
+    <ellipse cx="173" cy="244" rx="12" ry="8" fill="white" opacity="0.08"/>
+    <path d="M 168 234 Q 174 240 180 240 Q 186 240 192 234" fill="${skinL}" stroke="${skinD}" stroke-width="0.5" opacity="0.4"/>
+    <!-- 별 -->
+    <polygon points="180,244 182,251 189,251 184,255 186,262 180,258 174,262 176,255 171,251 178,251" fill="#FFD700" opacity="0.6"/>
+    <polygon points="180,246 182,250 187,250 183,253 185,259 180,256 175,259 177,253 173,250 178,250" fill="#FFEB80" opacity="0.3"/>
 
-    <!-- === ARMS (hands inside rotation group) === -->
-    <g transform="rotate(${armLA},152,244)">
-      <ellipse cx="142" cy="244" rx="14" ry="8" fill="${shirtC}" stroke="${shirtC}" stroke-width="0.5"/>
-      <ellipse cx="124" cy="244" rx="16" ry="7.5" fill="${skinL}" stroke="${skinD}" stroke-width="0.8"/>
-      <circle cx="108" cy="244" r="8.5" fill="${skinL}" stroke="${skinD}" stroke-width="0.6"/>
-      <path d="M 105 248 Q 108 253 111 248" fill="none" stroke="${skinD}" stroke-width="0.5" opacity="0.2"/>
+    <!-- === 팔 === -->
+    <g transform="rotate(${armLA},155,250)">
+      <ellipse cx="145" cy="250" rx="12" ry="7" fill="${shirtC}"/>
+      <ellipse cx="130" cy="250" rx="13" ry="6.5" fill="${skinL}" stroke="${skinD}" stroke-width="0.7"/>
+      <circle cx="118" cy="250" r="7" fill="${skinL}" stroke="${skinD}" stroke-width="0.5"/>
     </g>
-    <g transform="rotate(${armRA},208,244)">
-      <ellipse cx="218" cy="244" rx="14" ry="8" fill="${shirtC}" stroke="${shirtC}" stroke-width="0.5"/>
-      <ellipse cx="236" cy="244" rx="16" ry="7.5" fill="${skinL}" stroke="${skinD}" stroke-width="0.8"/>
-      <circle cx="252" cy="244" r="8.5" fill="${skinL}" stroke="${skinD}" stroke-width="0.6"/>
-      <path d="M 249 248 Q 252 253 255 248" fill="none" stroke="${skinD}" stroke-width="0.5" opacity="0.2"/>
+    <g transform="rotate(${armRA},205,250)">
+      <ellipse cx="215" cy="250" rx="12" ry="7" fill="${shirtC}"/>
+      <ellipse cx="230" cy="250" rx="13" ry="6.5" fill="${skinL}" stroke="${skinD}" stroke-width="0.7"/>
+      <circle cx="242" cy="250" r="7" fill="${skinL}" stroke="${skinD}" stroke-width="0.5"/>
     </g>
 
-    <!-- === NECK === -->
-    <ellipse cx="180" cy="226" rx="10" ry="8" fill="${skinL}" stroke="${skinD}" stroke-width="0.4"/>
+    <!-- === 목 === -->
+    <ellipse cx="180" cy="228" rx="8" ry="6" fill="${skinL}" stroke="${skinD}" stroke-width="0.3"/>
 
-    <!-- === HEAD === -->
-    <ellipse cx="180" cy="168" rx="52" ry="55" fill="${skinL}" stroke="${skinD}" stroke-width="1"/>
-    <!-- head highlight -->
-    <ellipse cx="166" cy="148" rx="18" ry="12" fill="white" opacity="0.08"/>
+    <!-- === 머리 (BIG 치비) === -->
+    <ellipse cx="180" cy="170" rx="56" ry="58" fill="${skinL}" stroke="${skinD}" stroke-width="1"/>
+    <ellipse cx="166" cy="150" rx="16" ry="10" fill="white" opacity="0.06"/>
 
-    <!-- === EARS === -->
-    <ellipse cx="129" cy="172" rx="9" ry="11" fill="${skinL}" stroke="${skinD}" stroke-width="0.8"/>
-    <ellipse cx="129" cy="172" rx="5" ry="7" fill="${skinM}" opacity="0.25"/>
-    <ellipse cx="231" cy="172" rx="9" ry="11" fill="${skinL}" stroke="${skinD}" stroke-width="0.8"/>
-    <ellipse cx="231" cy="172" rx="5" ry="7" fill="${skinM}" opacity="0.25"/>
+    <!-- === 귀 === -->
+    <ellipse cx="125" cy="175" rx="8" ry="10" fill="${skinL}" stroke="${skinD}" stroke-width="0.8"/>
+    <ellipse cx="125" cy="175" rx="4.5" ry="6" fill="${skinM}" opacity="0.25"/>
+    <ellipse cx="235" cy="175" rx="8" ry="10" fill="${skinL}" stroke="${skinD}" stroke-width="0.8"/>
+    <ellipse cx="235" cy="175" rx="4.5" ry="6" fill="${skinM}" opacity="0.25"/>
 
-    <!-- === HAIR === -->
-    <!-- base volume -->
-    <ellipse cx="180" cy="128" rx="54" ry="42" fill="${hairC}"/>
-    <!-- side hair (smooth curves) -->
-    <path d="M 126 138 Q 126 160 132 178 Q 134 184 138 178 Q 132 160 134 140Z" fill="${hairC}"/>
-    <path d="M 234 138 Q 234 160 228 178 Q 226 184 222 178 Q 228 160 226 140Z" fill="${hairC}"/>
-    <!-- hair highlights -->
-    <ellipse cx="165" cy="108" rx="14" ry="6" fill="${hairH}" opacity="0.2"/>
-    <ellipse cx="195" cy="112" rx="10" ry="4" fill="${hairH}" opacity="0.15"/>
-    <!-- bangs (soft wave) -->
-    <path d="M 136 138 Q 142 152 154 146 Q 162 140 170 150 Q 178 140 186 148 Q 194 138 202 148 Q 210 138 218 146 Q 226 140 230 135" fill="${hairC}"/>
-    <!-- cowlick/ahoge -->
-    <path d="M 178 88 Q 172 72 180 68 Q 188 72 184 88" fill="${hairC}" stroke="${hairC}" stroke-width="0.5"/>
+    <!-- === 머리카락 === -->
+    <ellipse cx="180" cy="128" rx="58" ry="44" fill="${hairC}"/>
+    <path d="M 122 140 Q 122 162 128 180 Q 130 186 134 180 Q 128 162 130 142Z" fill="${hairC}"/>
+    <path d="M 238 140 Q 238 162 232 180 Q 230 186 226 180 Q 232 162 230 142Z" fill="${hairC}"/>
+    <ellipse cx="165" cy="108" rx="12" ry="5" fill="${hairH}" opacity="0.2"/>
+    <ellipse cx="195" cy="112" rx="9" ry="3.5" fill="${hairH}" opacity="0.15"/>
+    <path d="M 132 140 Q 138 154 150 148 Q 158 142 168 152 Q 176 142 184 150 Q 192 140 200 150 Q 208 140 216 148 Q 224 142 230 137" fill="${hairC}"/>
+    <path d="M 178 88 Q 172 72 180 68 Q 188 72 184 88" fill="${hairC}"/>
 
-    <!-- === CAP === -->
+    <!-- === 모자 === -->
     <g transform="${capTilt}">
-      <!-- cap dome -->
-      <path d="M 132 120 Q 136 84 180 78 Q 224 84 228 120" fill="#E85050" stroke="#C03030" stroke-width="1"/>
-      <!-- cap band -->
-      <ellipse cx="180" cy="120" rx="50" ry="9" fill="#E85050" stroke="#C03030" stroke-width="0.8"/>
-      <!-- button -->
-      <circle cx="180" cy="78" r="3.5" fill="#C03030"/>
-      <!-- brim -->
-      <path d="M 228 120 Q 255 124 258 116 Q 260 106 242 108" fill="#E85050" stroke="#C03030" stroke-width="0.8"/>
-      <path d="M 232 120 Q 248 122 252 117" fill="none" stroke="#FF7070" stroke-width="1" opacity="0.3"/>
-      <!-- logo -->
-      <rect x="160" y="96" width="40" height="16" rx="5" fill="white" opacity="0.15"/>
-      <text x="168" y="108" font-size="9" fill="white" opacity="0.5" font-weight="bold" font-family="Arial,sans-serif">COOL</text>
+      <path d="M 128 125 Q 132 86 180 80 Q 228 86 232 125" fill="#E85050" stroke="#C03030" stroke-width="1"/>
+      <ellipse cx="180" cy="125" rx="54" ry="9" fill="#E85050" stroke="#C03030" stroke-width="0.8"/>
+      <circle cx="180" cy="80" r="3.5" fill="#C03030"/>
+      <path d="M 232 125 Q 258 128 260 120 Q 262 110 246 112" fill="#E85050" stroke="#C03030" stroke-width="0.8"/>
+      <path d="M 236 125 Q 251 127 255 122" fill="none" stroke="#FF7070" stroke-width="1" opacity="0.3"/>
+      <rect x="162" y="98" width="36" height="14" rx="4.5" fill="white" opacity="0.15"/>
+      <text x="170" y="109" font-size="8" fill="white" opacity="0.5" font-weight="bold" font-family="Arial,sans-serif">COOL</text>
     </g>
 
-    <!-- === FACE === -->
+    <!-- === 얼굴 === -->
     ${humanEyes(mood, p)}
-    ${cheeks(mood, p)}
-    <!-- freckles -->
-    <circle cx="149" cy="176" r="1.2" fill="${skinD}" opacity="0.16"/>
-    <circle cx="154" cy="179" r="1" fill="${skinD}" opacity="0.13"/>
-    <circle cx="146" cy="181" r="1" fill="${skinD}" opacity="0.13"/>
-    <circle cx="211" cy="176" r="1.2" fill="${skinD}" opacity="0.16"/>
-    <circle cx="206" cy="179" r="1" fill="${skinD}" opacity="0.13"/>
-    <circle cx="214" cy="181" r="1" fill="${skinD}" opacity="0.13"/>
-    <!-- nose -->
-    <ellipse cx="180" cy="182" rx="3.5" ry="2.8" fill="${skinD}" opacity="0.2"/>
-    <ellipse cx="179" cy="181" rx="1.2" ry="0.8" fill="white" opacity="0.2"/>
-    ${svgMouth(mood)}`;
+    ${hCheeks}
+    <!-- 주근깨 -->
+    <circle cx="145" cy="203" r="1.2" fill="${skinD}" opacity="0.16"/>
+    <circle cx="150" cy="206" r="1" fill="${skinD}" opacity="0.13"/>
+    <circle cx="142" cy="208" r="1" fill="${skinD}" opacity="0.13"/>
+    <circle cx="215" cy="203" r="1.2" fill="${skinD}" opacity="0.16"/>
+    <circle cx="210" cy="206" r="1" fill="${skinD}" opacity="0.13"/>
+    <circle cx="218" cy="208" r="1" fill="${skinD}" opacity="0.13"/>
+    <!-- 코 -->
+    <ellipse cx="180" cy="206" rx="3.5" ry="2.8" fill="${skinD}" opacity="0.2"/>
+    <ellipse cx="179" cy="205" rx="1.2" ry="0.8" fill="white" opacity="0.2"/>
+    ${hMouth}`;
 }
 
 /* ══════════════════════════════════════════════════════
