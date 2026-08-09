@@ -74,8 +74,8 @@ ui/
     constants.js        # 상수, 칭호, 성장 배율, localStorage 헬퍼
     app.js              # 이벤트 핸들러, 렌더 디스패처
     screens.js          # 화면 렌더러 (시작/게임/게임오버/추모카드)
-    animals.js          # 동물 SVG 렌더링
-    effects.js          # 애니메이션, 말풍선, 성장 단계별 감소
+    animals.js          # 동물 렌더링 (레트로 픽셀아트 SVG)
+    effects.js          # 애니메이션, 말풍선, 픽셀 이펙트, 성장 단계별 감소
     styles.css          # 전체 스타일
 docs/
   deployment_options.md # 배포 플랫폼 옵션 및 로드맵
