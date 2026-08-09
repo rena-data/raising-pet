@@ -6,3 +6,10 @@ data/*.json
 .DS_Store
 docs/
 .claude
+.bkit
+
+# 환경 변수 / 시크릿 (예시 파일만 추적)
+.env
+.env.*
+!.env.example
+*.bak

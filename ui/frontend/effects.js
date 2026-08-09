@@ -255,52 +255,167 @@ function generateEvoParticles() {
    ACTION ANIMATION SYSTEM
    ══════════════════════════════════════════════════════ */
 
-/* -- SVG food shapes per animal (drawn at ~2.5x for visibility) -- */
+/* -- 픽셀 도형: animals.js의 px() 헬퍼 재사용 (문자열 맵 → rect 타일) -- */
+/* 중앙 정렬 픽셀 그룹: 맵을 (0,0) 중심으로 배치 + crispEdges */
+function pxc(rows, pal, u, extra) {
+  const w = Math.max(...rows.map(r => r.length)) * u, h = rows.length * u;
+  return `<g shape-rendering="crispEdges" ${extra || ""}>${px(rows, pal, -w / 2, -h / 2, u)}</g>`;
+}
+
+const PXFX_OUT = "#4A3428";
+
+/* -- 동물별 먹이 (픽셀) -- */
+const PX_SEED = [
+  "..oo..",
+  ".obbo.",
+  ".obbo.",
+  "obllbo",
+  "obllbo",
+  "obbbbo",
+  ".obbo.",
+  "..oo..",
+];
+const PX_CARROT = [
+  "..g.g..",
+  ".gg.gg.",
+  "..ggg..",
+  ".ooooo.",
+  ".occco.",
+  ".occco.",
+  "..oco..",
+  "..oco..",
+  "...o...",
+];
+const PX_FISH = [
+  "..oooo.....",
+  ".obbbbo..oo",
+  "obebbbboobo",
+  "obbbbbbbbbo",
+  "obbbbbboobo",
+  ".obbbbo..oo",
+  "..oooo.....",
+];
+const PX_BONE = [
+  ".oo......oo.",
+  "obboooooobbo",
+  "obbbbbbbbbbo",
+  "obbbbbbbbbbo",
+  "obboooooobbo",
+  ".oo......oo.",
+];
+const PX_BURGER = [
+  ".ooooooo.",
+  "onsnnsnno",
+  "onnnnnnno",
+  "ogggggggo",
+  "opppppppo",
+  "oyyyyyyyo",
+  "onnnnnnno",
+  ".ooooooo.",
+];
+const PX_FRIES = [
+  ".y.y.y.",
+  ".yyyyy.",
+  "ooooooo",
+  "orrrrro",
+  "orrrrro",
+  "ooooooo",
+];
+const PX_SOCCER = [
+  "..oooo..",
+  ".owwwwo.",
+  "owwkkwwo",
+  "owwkkwwo",
+  "owwwwwwo",
+  ".owwwwo.",
+  "..oooo..",
+];
 function svgFood(animal) {
+  const o = PXFX_OUT;
   const items = {
-    hamster: [ // sunflower seeds (big)
-      `<g><ellipse cx="0" cy="0" rx="14" ry="9" fill="#7A6040" stroke="#5A4030" stroke-width="1.2"/><ellipse cx="0" cy="-2" rx="9" ry="5.5" fill="#9A8060" opacity="0.5"/><path d="M -2 8 Q 0 16 2 8" fill="#5A4030" stroke="#5A4030" stroke-width="0.8"/><ellipse cx="-4" cy="-3" rx="2" ry="1.2" fill="white" opacity="0.15"/></g>`,
-      `<g transform="rotate(25)"><ellipse cx="0" cy="0" rx="12" ry="8" fill="#7A6040" stroke="#5A4030" stroke-width="1"/><ellipse cx="0" cy="-2" rx="8" ry="4.5" fill="#9A8060" opacity="0.4"/></g>`,
-      `<g transform="rotate(-18)"><ellipse cx="0" cy="0" rx="13" ry="8.5" fill="#8A7050" stroke="#5A4030" stroke-width="1"/><ellipse cx="0" cy="-2" rx="8.5" ry="5" fill="#A08B68" opacity="0.4"/></g>`,
+    hamster: [
+      pxc(PX_SEED, { o, b: "#6E4F33", l: "#A98757" }, 4),
+      pxc(PX_SEED, { o, b: "#7C5A3B", l: "#B29061" }, 3.5, 'transform="rotate(25)"'),
+      pxc(PX_SEED, { o, b: "#6E4F33", l: "#A98757" }, 3.5, 'transform="rotate(-18)"'),
     ],
-    rabbit: [ // carrots (big)
-      `<g><path d="M 0 -14 L 9 18 L -9 18 Z" fill="#FF8C42" stroke="#D06020" stroke-width="1.2" stroke-linejoin="round"/><line x1="-2" y1="0" x2="2" y2="8" stroke="#D06020" stroke-width="0.8" opacity="0.4"/><line x1="3" y1="-2" x2="-1" y2="10" stroke="#D06020" stroke-width="0.6" opacity="0.3"/><path d="M -4 -14 Q 0 -28 4 -14" fill="#4CAF50" stroke="#388E3C" stroke-width="1"/><path d="M -8 -15 Q -3 -30 0 -14" fill="#66BB6A" stroke="#388E3C" stroke-width="0.8"/><path d="M 0 -14 Q 5 -28 8 -16" fill="#4CAF50" stroke="#388E3C" stroke-width="0.8"/></g>`,
-      `<g transform="rotate(12)"><path d="M 0 -10 L 7 14 L -7 14 Z" fill="#FF9A56" stroke="#D07030" stroke-width="1" stroke-linejoin="round"/><path d="M -3 -10 Q 0 -20 3 -10" fill="#66BB6A" stroke="#388E3C" stroke-width="0.8"/></g>`,
-      `<g transform="rotate(-15)"><path d="M 0 -12 L 8 16 L -8 16 Z" fill="#FF8C42" stroke="#D06020" stroke-width="1" stroke-linejoin="round"/><path d="M -4 -12 Q 0 -24 4 -12" fill="#4CAF50" stroke="#388E3C" stroke-width="0.8"/></g>`,
+    rabbit: [
+      pxc(PX_CARROT, { o, c: "#E8834A", g: "#6FA85A" }, 4.5),
+      pxc(PX_CARROT, { o, c: "#F0925C", g: "#7DB368" }, 3.5, 'transform="rotate(12)"'),
+      pxc(PX_CARROT, { o, c: "#E8834A", g: "#6FA85A" }, 4, 'transform="rotate(-15)"'),
     ],
-    cat: [ // fish (big)
-      `<g><ellipse cx="0" cy="0" rx="18" ry="9" fill="#78C8E8" stroke="#4898C0" stroke-width="1.2"/><polygon points="18,-9 28,0 18,9" fill="#78C8E8" stroke="#4898C0" stroke-width="1"/><circle cx="-8" cy="-3" r="3" fill="#2A3A4A"/><circle cx="-9" cy="-4" r="1.2" fill="white" opacity="0.8"/><ellipse cx="3" cy="0" rx="0.8" ry="6" fill="#4898C0" opacity="0.3"/><path d="M -14 5 Q -10 8 -6 5" fill="none" stroke="#4898C0" stroke-width="0.8" opacity="0.3"/></g>`,
-      `<g transform="rotate(-12)"><ellipse cx="0" cy="0" rx="15" ry="7.5" fill="#90D8F0" stroke="#5AB0D0" stroke-width="1"/><polygon points="15,-7 23,0 15,7" fill="#90D8F0" stroke="#5AB0D0" stroke-width="1"/><circle cx="-6" cy="-2" r="2.5" fill="#2A3A4A"/><circle cx="-7" cy="-3" r="1" fill="white" opacity="0.7"/></g>`,
+    cat: [
+      pxc(PX_FISH, { o, b: "#7EC3DE", e: "#33241C" }, 4),
+      pxc(PX_FISH, { o, b: "#95D2E8", e: "#33241C" }, 3.2, 'transform="rotate(-12)"'),
     ],
-    dog: [ // bones (big)
-      `<g><rect x="-18" y="-4.5" width="36" height="9" rx="4.5" fill="#F5E6D0" stroke="#C8B090" stroke-width="1.2"/><circle cx="-18" cy="-6" r="6" fill="#F5E6D0" stroke="#C8B090" stroke-width="1"/><circle cx="-18" cy="6" r="6" fill="#F5E6D0" stroke="#C8B090" stroke-width="1"/><circle cx="18" cy="-6" r="6" fill="#F5E6D0" stroke="#C8B090" stroke-width="1"/><circle cx="18" cy="6" r="6" fill="#F5E6D0" stroke="#C8B090" stroke-width="1"/><ellipse cx="-5" cy="-1" rx="3" ry="1.5" fill="white" opacity="0.15"/></g>`,
-      `<g transform="rotate(30)"><rect x="-14" y="-3.5" width="28" height="7" rx="3.5" fill="#EED8C0" stroke="#C0A888" stroke-width="1"/><circle cx="-14" cy="-5" r="5" fill="#EED8C0" stroke="#C0A888" stroke-width="1"/><circle cx="-14" cy="5" r="5" fill="#EED8C0" stroke="#C0A888" stroke-width="1"/><circle cx="14" cy="-5" r="5" fill="#EED8C0" stroke="#C0A888" stroke-width="1"/><circle cx="14" cy="5" r="5" fill="#EED8C0" stroke="#C0A888" stroke-width="1"/></g>`,
+    dog: [
+      pxc(PX_BONE, { o, b: "#EFE3C8" }, 4),
+      pxc(PX_BONE, { o, b: "#E6D5B2" }, 3.2, 'transform="rotate(30)"'),
     ],
-    human: [ // burger + fries + drink (big)
-      `<g><ellipse cx="0" cy="-6" rx="16" ry="7" fill="#D4944A" stroke="#A06820" stroke-width="1.2"/><circle cx="-6" cy="-8" r="1.5" fill="#F5E6B8" opacity="0.5"/><circle cx="4" cy="-9" r="1.2" fill="#F5E6B8" opacity="0.4"/><circle cx="-2" cy="-10" r="1" fill="#F5E6B8" opacity="0.3"/><rect x="-14" y="-2" width="28" height="5" rx="1.5" fill="#8BC34A"/><rect x="-13" y="1" width="26" height="4" rx="1" fill="#C0504D"/><rect x="-13" y="3.5" width="26" height="4" rx="1" fill="#FFD54F"/><ellipse cx="0" cy="9" rx="16" ry="5.5" fill="#D4944A" stroke="#A06820" stroke-width="1"/></g>`,
-      `<g><rect x="-5" y="-12" width="4" height="20" rx="1.5" fill="#FFD54F" stroke="#D0A020" stroke-width="0.6"/><rect x="0" y="-10" width="4" height="18" rx="1.5" fill="#FFCA28" stroke="#D0A020" stroke-width="0.6"/><rect x="-10" y="-8" width="4" height="16" rx="1.5" fill="#FFD54F" stroke="#D0A020" stroke-width="0.6"/><rect x="5" y="-9" width="3.5" height="17" rx="1.5" fill="#FFCA28" stroke="#D0A020" stroke-width="0.6"/><rect x="-12" y="5" width="20" height="7" rx="3" fill="#FF5722" opacity="0.75"/></g>`,
-      `<g><rect x="-7" y="-14" width="14" height="22" rx="4" fill="#FF5252" stroke="#C02020" stroke-width="1"/><ellipse cx="0" cy="-14" rx="7.5" ry="3" fill="#FF5252" stroke="#C02020" stroke-width="0.8"/><rect x="-1.5" y="-20" width="3" height="7" rx="1.5" fill="#C02020"/><ellipse cx="2" cy="-5" rx="3" ry="7" fill="white" opacity="0.1"/></g>`,
+    human: [
+      pxc(PX_BURGER, { o, n: "#D89B55", s: "#F5E6B8", g: "#8BC34A", p: "#8A4B32", y: "#F3C24C" }, 4),
+      pxc(PX_FRIES, { o, y: "#F3C24C", r: "#E05A3A" }, 4, 'transform="rotate(-10)"'),
     ],
   };
   return items[animal] || items.hamster;
 }
 
-/* -- SVG toy shapes per animal (drawn at ~2x) -- */
+/* -- 동물별 장난감 공 (픽셀) -- */
+const PX_BALL = [
+  "..oooo..",
+  ".ohbbbo.",
+  "ohbbbbbo",
+  "obssssbo",
+  "obssssbo",
+  "obbbbbbo",
+  ".obbbbo.",
+  "..oooo..",
+];
 function svgToy(animal) {
-  const toys = {
-    hamster: `<g><circle cx="0" cy="0" r="16" fill="#FF9800" stroke="#D07800" stroke-width="1.5"/><circle cx="0" cy="0" r="11" fill="none" stroke="#FFB74D" stroke-width="2" stroke-dasharray="5 4"/><circle cx="-4" cy="-5" r="4" fill="white" opacity="0.3"/></g>`,
-    rabbit: `<g><circle cx="0" cy="0" r="15" fill="#CDDC39" stroke="#9EA82B" stroke-width="1.5"/><path d="M -8 0 Q 0 -11 8 0 Q 0 11 -8 0Z" fill="#9EA82B" opacity="0.3"/><circle cx="-4" cy="-4" r="3.5" fill="white" opacity="0.25"/></g>`,
-    cat: `<g><circle cx="0" cy="0" r="18" fill="#E91E63" stroke="#B0143C" stroke-width="1.2"/><path d="M -18 0 Q -10 -13 0 0 Q 10 13 18 0" fill="none" stroke="#F48FB1" stroke-width="3" opacity="0.5"/><path d="M 0 -18 Q -13 -10 0 0 Q 13 10 0 18" fill="none" stroke="#F48FB1" stroke-width="3" opacity="0.5"/><circle cx="-5" cy="-6" r="4" fill="white" opacity="0.25"/></g>`,
-    dog: `<g><circle cx="0" cy="0" r="17" fill="#2196F3" stroke="#1565C0" stroke-width="1.5"/><path d="M -12 -12 L 12 12 M -12 12 L 12 -12" stroke="white" stroke-width="4" stroke-linecap="round" opacity="0.4"/><circle cx="-4" cy="-5" r="4" fill="white" opacity="0.25"/></g>`,
-    human: `<g><circle cx="0" cy="0" r="17" fill="white" stroke="#444" stroke-width="1.5"/><path d="M -12 5 Q -6 -7 0 5 Q 6 -7 12 5" fill="#444"/><circle cx="-4" cy="-5" r="3.5" fill="white" opacity="0.3"/></g>`,
+  const cols = {
+    hamster: { b: "#F2A544", s: "#D97E23" },
+    rabbit:  { b: "#BBD05A", s: "#93A83A" },
+    cat:     { b: "#E76A8E", s: "#C24868" },
+    dog:     { b: "#5AA2E0", s: "#3576B5" },
   };
-  return toys[animal] || toys.hamster;
+  if (animal === "human") return pxc(PX_SOCCER, { o: PXFX_OUT, w: "#F5F2EC", k: "#3A3A3A" }, 4);
+  const c = cols[animal] || cols.hamster;
+  return pxc(PX_BALL, { o: PXFX_OUT, b: c.b, s: c.s, h: "#FFFFFF" }, 4);
 }
 
-/* -- SVG heart shape -- */
+/* -- 픽셀 하트 -- */
+const PX_HEART = [
+  ".cc.cc.",
+  "ccccccc",
+  "chccccc",
+  ".ccccc.",
+  "..ccc..",
+  "...c...",
+];
 function svgHeart(c, s) {
-  return `<g transform="scale(${s||1})"><path d="M 0 -3 C -4 -10 -15 -8 -13 0 C -11 7 0 14 0 14 C 0 14 11 7 13 0 C 15 -8 4 -10 0 -3Z" fill="${c}" opacity="0.75"/></g>`;
+  return `<g transform="scale(${s || 1})">${pxc(PX_HEART, { c, h: "#FFFFFF" }, 4)}</g>`;
 }
+
+/* -- 픽셀 별/방울/거품 (play·clean용) -- */
+const PX_STAR = [
+  "..y..",
+  ".yyy.",
+  "yyyyy",
+  ".yyy.",
+  "..y..",
+];
+const PX_BUBBLE = [
+  ".ooo.",
+  "oh..o",
+  "o...o",
+  "o...o",
+  ".ooo.",
+];
+const PX_FOAM = [
+  "..ffff..",
+  ".ffffff.",
+  "ffffffff",
+  ".ffffff.",
+];
 
 /* -- Action label text per action -- */
 function actionLabel(action) {
@@ -359,7 +474,7 @@ function buildActionOverlay(animal, action) {
     const sc = ["#FFD700","#FF9800","#FFC107","#FFEB3B","#FF5722","#FFD700","#FFC107"];
     sp.forEach(([x,y,sz], i) => {
       const d = (0.3 + i * 0.18).toFixed(2);
-      svg += `<g transform="translate(${x},${y})"><polygon points="0,${-sz} ${sz*0.38},${-sz*0.3} ${sz},${-sz*0.2} ${sz*0.5},${sz*0.2} ${sz*0.62},${sz} 0,${sz*0.5} ${-sz*0.62},${sz} ${-sz*0.5},${sz*0.2} ${-sz},${-sz*0.2} ${-sz*0.38},${-sz*0.3}" fill="${sc[i]}" style="animation:starPop 0.65s ${d}s ease-out both"/></g>`;
+      svg += `<g transform="translate(${x},${y})"><g style="animation:starPop 0.65s ${d}s ease-out both">${pxc(PX_STAR, { y: sc[i] }, sz * 0.4)}</g></g>`;
     });
   }
 
@@ -373,9 +488,8 @@ function buildActionOverlay(animal, action) {
         const r = 5 + Math.random() * 7;
         const d = (ci * 0.1 + j * 0.2).toFixed(2);
         const h = 195 + Math.floor(Math.random() * 20);
-        svg += `<g transform="translate(${cx},${cy})"><g style="animation:bubbleUp 2s ${d}s ease-out both">`;
-        svg += `<circle cx="0" cy="0" r="${r}" fill="hsl(${h},75%,88%)" stroke="white" stroke-width="0.8" opacity="0.6"/>`;
-        svg += `<circle cx="${-r*0.3}" cy="${-r*0.35}" r="${r*0.3}" fill="white" opacity="0.45"/>`;
+        svg += `<g transform="translate(${cx},${cy})"><g style="animation:bubbleUp 2s ${d}s ease-out both" opacity="0.7">`;
+        svg += pxc(PX_BUBBLE, { o: `hsl(${h},60%,72%)`, h: "#FFFFFF" }, Math.max(2, r / 2.2));
         svg += `</g></g>`;
       }
     });
@@ -383,13 +497,13 @@ function buildActionOverlay(animal, action) {
     const foam = [[140,150,30,10],[220,145,28,9],[180,135,35,11],[155,160,22,8],[205,158,24,8]];
     foam.forEach(([cx,cy,rx,ry], i) => {
       const d = (0.15 + i * 0.12).toFixed(2);
-      svg += `<g transform="translate(${cx},${cy})"><ellipse cx="0" cy="0" rx="${rx}" ry="${ry}" fill="white" opacity="0.35" style="animation:foamSpread 1.8s ${d}s ease-out both"/></g>`;
+      svg += `<g transform="translate(${cx},${cy})"><g style="animation:foamSpread 1.8s ${d}s ease-out both" opacity="0.4">${pxc(PX_FOAM, { f: "#FFFFFF" }, rx / 4)}</g></g>`;
     });
     /* water drips falling */
     const drips = [[125,240],[155,245],[180,242],[205,248],[235,240],[148,235],[195,238]];
     drips.forEach(([x,y], i) => {
       const d = (0.4 + i * 0.15).toFixed(2);
-      svg += `<g transform="translate(${x},${y})"><ellipse cx="0" cy="0" rx="2.5" ry="5" fill="#64B5F6" opacity="0.45" style="animation:waterDrip 0.9s ${d}s ease-in both"/></g>`;
+      svg += `<g transform="translate(${x},${y})"><g style="animation:waterDrip 0.9s ${d}s ease-in both" opacity="0.55">${pxc(["b", "b", "b"], { b: "#64B5F6" }, 4)}</g></g>`;
     });
   }
 
