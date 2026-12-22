@@ -360,3 +360,56 @@ def test_js_syntax_and_static_engine_behavior():
     run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
     assert run.returncode == 0, run.stderr
     assert "JS_ENGINE_OK" in run.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_static_mode_contact_does_not_claim_operator_delivery():
+    index_html = (DOCS_DIR / "index.html").read_text(encoding="utf-8")
+    assert "window.IS_STATIC_MODE = true" in index_html
+
+    script = f"""
+    const fs = require("fs");
+    const vm = require("vm");
+    const assert = require("assert");
+
+    // 1) engine.js: contact 액션은 운영팀 접수/전달 성공을 가장하지 않고 정적 데모 미전송 안내를 반환해야 한다
+    const engine = require({json.dumps(str(DOCS_DIR / "engine.js"))});
+    const sess = engine.createSession();
+    const handled = engine.handleSessionAction(sess, {{
+      action: "contact",
+      contact_type: "버그 신고",
+      email: "user@example.com",
+      message: "테스트 문의",
+    }});
+    assert.strictEqual(handled, true);
+    const gs = engine.buildGameState(sess);
+    assert(typeof gs.toast === "string" && gs.toast.length > 0);
+    assert(gs.toast.includes("정적 웹 데모"), "Expected static demo notice in toast: " + gs.toast);
+    assert(gs.toast.includes("전송되지 않습니다"), "Expected non-delivery notice in toast: " + gs.toast);
+    assert(!gs.toast.includes("접수"), "Must not claim receipt: " + gs.toast);
+    assert(!gs.toast.includes("운영팀"), "Must not claim operator delivery: " + gs.toast);
+    assert(!gs.toast.includes("회신"), "Must not promise email reply: " + gs.toast);
+
+    // 2) screens.js: window.IS_STATIC_MODE === true 일 때 안내 문구 표시, 버튼 비활성화, 운영팀 전달 문구 미노출
+    const staticCtx = {{ window: {{ IS_STATIC_MODE: true }} }};
+    vm.createContext(staticCtx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "screens.js"))}, "utf8"), staticCtx);
+    const staticModalHtml = staticCtx.renderContactModal();
+    assert(staticModalHtml.includes("정적 웹 데모에서는 서버 문의 전송이 지원되지 않습니다"));
+    assert(staticModalHtml.includes("disabled"));
+    assert(!staticModalHtml.includes("운영팀에 전달"));
+    assert(!staticModalHtml.includes("회신드려요"));
+
+    // 3) screens.js: 비정적 모드(Streamlit 서버 모드)에서는 기존 문의 버튼/안내 유지
+    const serverCtx = {{ window: {{ IS_STATIC_MODE: false }} }};
+    vm.createContext(serverCtx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "screens.js"))}, "utf8"), serverCtx);
+    const serverModalHtml = serverCtx.renderContactModal();
+    assert(serverModalHtml.includes('onclick="submitContact()"'));
+    assert(!serverModalHtml.includes("정적 웹 데모에서는 서버 문의 전송이 지원되지 않습니다"));
+    assert(serverModalHtml.includes("운영팀에 전달"));
+    console.log("STATIC_CONTACT_OK");
+    """
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert "STATIC_CONTACT_OK" in run.stdout

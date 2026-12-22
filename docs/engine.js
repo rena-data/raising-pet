@@ -339,22 +339,7 @@
       return false;
     }
     if (action === "contact") {
-      try {
-        if (typeof localStorage !== "undefined") {
-          var list = JSON.parse(localStorage.getItem("petgame_inquiries") || "[]");
-          if (!Array.isArray(list)) list = [];
-          list.push({
-            type: payload.contact_type || "",
-            email: payload.email || "",
-            message: payload.message || "",
-            created_at: Date.now() / 1000,
-          });
-          localStorage.setItem("petgame_inquiries", JSON.stringify(list));
-        }
-      } catch (e) {
-        /* ignore storage errors in private mode */
-      }
-      session.toast = "📨 문의가 접수되었어요! 감사합니다.";
+      session.toast = "ℹ️ 정적 웹 데모에서는 서버로 문의가 전송되지 않습니다. 포트폴리오 Contact 또는 GitHub를 이용해 주세요.";
       return true;
     }
     if (action === "restart") {
@@ -399,6 +384,7 @@
 
   /* Browser standalone bootstrap */
   if (typeof window !== "undefined" && typeof document !== "undefined") {
+    root.IS_STATIC_MODE = true;
     root.RaisingPetEngine = api;
     var session = createSession();
 

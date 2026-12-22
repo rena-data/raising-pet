@@ -348,6 +348,16 @@ function updatePreview() {
    문의하기 모달
    ══════════════════════════════════════════════════════ */
 function renderContactModal() {
+  var isStatic = Boolean(typeof window !== "undefined" && window.IS_STATIC_MODE);
+  var staticNotice = isStatic
+    ? '<div class="contact-static-notice">⚠️ 정적 웹 데모에서는 서버 문의 전송이 지원되지 않습니다. 포트폴리오 Contact 또는 GitHub를 이용해 주세요.</div>'
+    : "";
+  var submitBtn = isStatic
+    ? '<button class="contact-submit" disabled aria-disabled="true">📤 문의 보내기 (정적 데모 미지원)</button>'
+    : '<button class="contact-submit" onclick="submitContact()">📤 문의 보내기</button>';
+  var contactNote = isStatic
+    ? ""
+    : '<div class="contact-note">ℹ️ 문의 내용은 운영팀에 전달되며, 이메일을 남기시면 회신드려요.</div>';
   return `
   <div class="privacy-backdrop" id="contactModal" onclick="if(event.target===this)closeContactModal()">
     <div class="privacy-box contact-box">
@@ -356,6 +366,7 @@ function renderContactModal() {
         <button class="privacy-close" onclick="closeContactModal()">&times;</button>
       </div>
       <div class="privacy-body contact-body">
+        ${staticNotice}
         <p>개인정보 열람·정정·삭제 요청 또는 서비스 관련 문의를 남겨주세요.</p>
         <div class="contact-field">
           <label class="contact-label">문의 유형</label>
@@ -388,9 +399,9 @@ function renderContactModal() {
           <label class="contact-label">문의 내용 <span style="color:#E94560">*</span></label>
           <textarea class="contact-textarea" id="contactMsg" rows="5" placeholder="문의 내용을 입력해주세요..."></textarea>
         </div>
-        <button class="contact-submit" onclick="submitContact()">📤 문의 보내기</button>
+        ${submitBtn}
         <div id="contactResult"></div>
-        <div class="contact-note">ℹ️ 문의 내용은 운영팀에 전달되며, 이메일을 남기시면 회신드려요.</div>
+        ${contactNote}
       </div>
     </div>
   </div>`;

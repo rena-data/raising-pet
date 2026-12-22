@@ -76,12 +76,18 @@ function closeContactModal() {
 }
 
 function submitContact() {
+  var resultEl = document.getElementById("contactResult");
+  if (typeof window !== "undefined" && window.IS_STATIC_MODE) {
+    if (resultEl) {
+      resultEl.innerHTML = '<div class="warning-msg">정적 웹 데모에서는 서버 문의 전송이 지원되지 않습니다. 포트폴리오 Contact 또는 GitHub를 이용해 주세요.</div>';
+    }
+    return;
+  }
   var typeEl = document.getElementById("contactType");
   var emailIdEl = document.getElementById("contactEmailId");
   var emailDomainEl = document.getElementById("contactEmailDomain");
   var emailCustomEl = document.getElementById("contactEmailCustom");
   var msgEl = document.getElementById("contactMsg");
-  var resultEl = document.getElementById("contactResult");
   var msg = msgEl ? msgEl.value.trim() : "";
   if (!msg) {
     if (resultEl) resultEl.innerHTML = '<div class="warning-msg">문의 내용을 입력해주세요!</div>';
