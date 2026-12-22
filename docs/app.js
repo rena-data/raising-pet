@@ -314,11 +314,20 @@ function onRender(event) {
         gs.death_reason || "",
         (gs.logs || []).length
       ].join("|");
-      if (window._lastRecordedGameOverKey !== goKey && typeof recordCollectionGameOver === "function") {
+      if (window._lastRecordedGameOverKey !== goKey) {
         window._lastRecordedGameOverKey = goKey;
-        var colRes = recordCollectionGameOver(gs.hamster, gs.death_reason);
-        if (!gs.toast && (colRes.newlyUnlockedTitles.length > 0 || colRes.newlyUnlockedEndings.length > 0)) {
-          showToast("📖 도감에 새로운 기록이 해금되었어요!");
+        var colRes = typeof recordCollectionGameOver === "function"
+          ? recordCollectionGameOver(gs.hamster, gs.death_reason)
+          : { newlyUnlockedTitles: [], newlyUnlockedEndings: [] };
+        var lbRes = typeof recordLeaderboardEntry === "function"
+          ? recordLeaderboardEntry(gs.hamster)
+          : { rank: -1 };
+        if (!gs.toast) {
+          if (lbRes.rank > 0 && lbRes.rank <= 5) {
+            showToast("🏆 명예의 전당 " + lbRes.rank + "위에 등록되었어요!");
+          } else if (colRes.newlyUnlockedTitles.length > 0 || colRes.newlyUnlockedEndings.length > 0) {
+            showToast("📖 도감에 새로운 기록이 해금되었어요!");
+          }
         }
       }
     }

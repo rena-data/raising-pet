@@ -495,3 +495,99 @@ function getCollectionSummary() {
     totalRuns: col.total_runs,
   };
 }
+
+/* ══════════════════════════════════════════════════════
+   LOCAL HALL OF FAME LEADERBOARD (명예의 전당 TOP 5)
+   ══════════════════════════════════════════════════════ */
+var LEADERBOARD_KEY = "raising_pet_leaderboard_v1";
+var LEADERBOARD_MAX = 5;
+
+function _formatLeaderboardDate(dateInput) {
+  if (typeof dateInput === "string" && dateInput.trim()) {
+    return dateInput.trim().substring(0, 20);
+  }
+  var d = dateInput instanceof Date && !isNaN(dateInput.getTime()) ? dateInput : new Date();
+  return d.getFullYear() + "." + String(d.getMonth() + 1).padStart(2, "0") + "." + String(d.getDate()).padStart(2, "0");
+}
+
+function _normalizeLeaderboardEntry(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  var name = typeof raw.name === "string" ? raw.name.trim().substring(0, 20) : "";
+  if (!name) return null;
+  var rawSpecies = raw.species || raw.animal_type;
+  var species = Object.prototype.hasOwnProperty.call(ANIMAL_NAMES, rawSpecies)
+    ? rawSpecies : "hamster";
+  var ageNum = Number(raw.age);
+  var age = Number.isFinite(ageNum) ? Math.max(0, Math.floor(ageNum)) : 0;
+  var title = (typeof raw.title === "string" && raw.title.trim())
+    ? raw.title.trim().substring(0, 40)
+    : getTitle(age);
+  var date = _formatLeaderboardDate(raw.date);
+  var recordedAtNum = Number(raw.recorded_at);
+  var recordedAt = Number.isFinite(recordedAtNum) && recordedAtNum > 0 ? recordedAtNum : 0;
+  return {
+    name: name,
+    species: species,
+    age: age,
+    title: title,
+    date: date,
+    recorded_at: recordedAt,
+  };
+}
+
+function _sortAndCapLeaderboard(entries) {
+  var list = Array.isArray(entries) ? entries.slice() : [];
+  list.sort(function(a, b) {
+    if (b.age !== a.age) return b.age - a.age;
+    return (b.recorded_at || 0) - (a.recorded_at || 0);
+  });
+  return list.slice(0, LEADERBOARD_MAX);
+}
+
+function loadLeaderboard() {
+  try {
+    var raw = localStorage.getItem(LEADERBOARD_KEY);
+    if (!raw) return [];
+    var parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    var normalized = [];
+    for (var i = 0; i < parsed.length; i++) {
+      var item = _normalizeLeaderboardEntry(parsed[i]);
+      if (item) normalized.push(item);
+    }
+    return _sortAndCapLeaderboard(normalized);
+  } catch (e) {
+    return [];
+  }
+}
+
+function recordLeaderboardEntry(hamster, dateStr) {
+  var current = loadLeaderboard();
+  if (!hamster || typeof hamster !== "object") {
+    return { entries: current, rank: -1, entry: null };
+  }
+  var nowTs = Date.now();
+  var entry = _normalizeLeaderboardEntry({
+    name: hamster.name,
+    species: hamster.species || hamster.animal_type,
+    age: hamster.age,
+    title: hamster.title,
+    date: dateStr || _formatLeaderboardDate(new Date(nowTs)),
+    recorded_at: nowTs,
+  });
+  if (!entry) {
+    return { entries: current, rank: -1, entry: null };
+  }
+  var merged = _sortAndCapLeaderboard(current.concat([entry]));
+  try {
+    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(merged));
+  } catch (e) {}
+  var rank = -1;
+  for (var i = 0; i < merged.length; i++) {
+    if (merged[i] === entry) {
+      rank = i + 1;
+      break;
+    }
+  }
+  return { entries: merged, rank: rank, entry: entry };
+}

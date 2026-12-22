@@ -528,3 +528,140 @@ def test_collection_storage_modal_and_memorial_svg_generation():
     run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
     assert run.returncode == 0, run.stderr
     assert "UI_TRACK_8_OK" in run.stdout
+
+
+# ═══════════════════════════════════════════════════════
+# 5. PWA 오프라인 지원 & 로컬 명예의 전당(TOP 5) 검증
+# ═══════════════════════════════════════════════════════
+
+
+def test_pwa_manifest_service_worker_and_index_registration():
+    manifest_path = DOCS_DIR / "manifest.json"
+    sw_path = DOCS_DIR / "sw.js"
+    index_path = DOCS_DIR / "index.html"
+
+    assert manifest_path.is_file()
+    assert sw_path.is_file()
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["name"] == "Raising Pet"
+    assert manifest["display"] == "standalone"
+    assert manifest["theme_color"]
+    assert manifest["background_color"]
+    assert isinstance(manifest["icons"], list) and len(manifest["icons"]) >= 1
+    for icon in manifest["icons"]:
+        src = icon["src"]
+        if not src.startswith("data:"):
+            rel = src[2:] if src.startswith("./") else src
+            assert (DOCS_DIR / rel).is_file(), f"Missing manifest icon in docs/: {src}"
+
+    html = index_path.read_text(encoding="utf-8")
+    assert 'rel="manifest"' in html
+    assert 'href="manifest.json"' in html
+    assert "serviceWorker" in html
+    assert "sw.js" in html
+
+    sw_code = sw_path.read_text(encoding="utf-8")
+    assert "caches.open" in sw_code
+    assert "caches.match" in sw_code
+    assert "STATIC_ASSETS" in sw_code
+
+    if shutil.which("node") is not None:
+        res = subprocess.run(
+            ["node", "--check", str(sw_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode == 0, res.stderr
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_leaderboard_storage_sorting_capping_recovery_and_xss():
+    script = f"""
+    const fs = require("fs");
+    const vm = require("vm");
+    const assert = require("assert");
+
+    const store = new Map();
+    const mockStorage = {{
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+      key: (i) => Array.from(store.keys())[i] ?? null,
+      get length() {{ return store.size; }},
+    }};
+
+    const ctx = {{ window: {{ IS_STATIC_MODE: true }}, localStorage: mockStorage }};
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "constants.js"))}, "utf8"), ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "animals.js"))}, "utf8"), ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "screens.js"))}, "utf8"), ctx);
+
+    // 1) 손상된 JSON / 비배열 복구
+    mockStorage.setItem("raising_pet_leaderboard_v1", "{{broken json");
+    assert.deepStrictEqual(Array.from(ctx.loadLeaderboard()), []);
+    mockStorage.setItem("raising_pet_leaderboard_v1", JSON.stringify({{ not: "an array" }}));
+    assert.deepStrictEqual(Array.from(ctx.loadLeaderboard()), []);
+
+    // 2) 6개 기록 삽입 -> 나이 내림차순 정렬 + TOP 5 캡핑 검증
+    const runs = [
+      {{ name: "초코", animal_type: "dog", age: 25, date: "2026.12.01" }},
+      {{ name: "모찌", animal_type: "cat", age: 88, date: "2026.12.02" }},
+      {{ name: "단추", animal_type: "hamster", age: 12, date: "2026.12.03" }},
+      {{ name: "구름", animal_type: "rabbit", age: 105, date: "2026.12.04" }},
+      {{ name: "민수", animal_type: "human", age: 45, date: "2026.12.05" }},
+      {{ name: "보리", animal_type: "dog", age: 62, date: "2026.12.06" }},
+    ];
+    for (const r of runs) {{
+      ctx.recordLeaderboardEntry(r, r.date);
+    }}
+
+    const board = Array.from(ctx.loadLeaderboard());
+    assert.strictEqual(board.length, 5);
+    assert.deepStrictEqual(board.map((e) => e.age), [105, 88, 62, 45, 25]);
+    assert.strictEqual(board[0].name, "구름");
+    assert.strictEqual(board[0].species, "rabbit");
+    assert.strictEqual(board[0].title, "🏆 전설의 집사");
+    assert.strictEqual(board[0].date, "2026.12.04");
+    assert(!board.some((e) => e.name === "단추"));
+
+    // 잘못된 입력(빈 이름 등)은 무시되어야 함
+    const invalidRes = ctx.recordLeaderboardEntry({{ name: "   ", age: 999 }});
+    assert.strictEqual(invalidRes.rank, -1);
+    assert.strictEqual(ctx.loadLeaderboard().length, 5);
+
+    // 3) XSS 이스케이프 검증 (펫 이름/칭호/날짜에 스크립트 주입 시도)
+    ctx.recordLeaderboardEntry(
+      {{ name: `<img src=x onerror="alert(1)">`, animal_type: "unknown_dragon", age: 120 }},
+      `2026.<script>x</script>`
+    );
+    const xssBoard = ctx.loadLeaderboard();
+    assert.strictEqual(xssBoard[0].age, 120);
+    assert.strictEqual(xssBoard[0].species, "hamster");
+
+    const sectionHtml = ctx.renderLeaderboardSection({{ compact: true }});
+    assert(sectionHtml.includes("🏆 명예의 전당 (TOP 5)"));
+    assert(!sectionHtml.includes("<img src=x"));
+    assert(!sectionHtml.includes("<script>"));
+    assert(sectionHtml.includes("&lt;img src=x onerror=&quot;"));
+
+    const modalHtml = ctx.renderCollectionModal();
+    assert(modalHtml.includes("🏆 명예의 전당 (TOP 5)"));
+    assert(!modalHtml.includes("<script>"));
+
+    const startHtml = ctx.renderStartScreen();
+    assert(startHtml.includes("🏆 명예의 전당 (TOP 5)"));
+    assert(!startHtml.includes("<script>"));
+
+    const goHtml = ctx.renderGameOverScreen({{
+      hamster: {{ name: "콩이", animal_type: "hamster", age: 30, difficulty: "normal" }},
+      death_reason: "배고픔",
+      logs: [],
+    }});
+    assert(goHtml.includes("🏆 명예의 전당 (TOP 5)"));
+    console.log("PWA_LEADERBOARD_OK");
+    """
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert "PWA_LEADERBOARD_OK" in run.stdout
