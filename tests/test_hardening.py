@@ -413,3 +413,118 @@ def test_static_mode_contact_does_not_claim_operator_delivery():
     run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
     assert run.returncode == 0, run.stderr
     assert "STATIC_CONTACT_OK" in run.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_collection_storage_modal_and_memorial_svg_generation():
+    styles_css = (DOCS_DIR / "styles.css").read_text(encoding="utf-8")
+    assert "@media (max-width: 600px)" in styles_css
+    assert ".action-bar-sticky" in styles_css
+    assert "position: fixed" in styles_css
+
+    script = f"""
+    const fs = require("fs");
+    const vm = require("vm");
+    const assert = require("assert");
+
+    const store = new Map();
+    const mockStorage = {{
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+      key: (i) => Array.from(store.keys())[i] ?? null,
+      get length() {{ return store.size; }},
+    }};
+
+    const ctx = {{ window: {{ IS_STATIC_MODE: true }}, localStorage: mockStorage }};
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "constants.js"))}, "utf8"), ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "animals.js"))}, "utf8"), ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "screens.js"))}, "utf8"), ctx);
+
+    // 1) 손상된 localStorage 복구 및 기본 도감 상태
+    mockStorage.setItem("raising_pet_collection_v1", "{{broken json");
+    let col = ctx.loadCollection();
+    assert.deepStrictEqual(Array.from(col.titles), []);
+    assert.deepStrictEqual(Array.from(col.endings), []);
+    assert.strictEqual(col.best_age, 0);
+
+    // 2) 게임오버 기록 -> 칭호 & 복합 사인 엔딩 해금 및 중복 방지
+    const res1 = ctx.recordCollectionGameOver(
+      {{ name: "모찌", animal_type: "cat", age: 42 }},
+      "배고픔, 외로움"
+    );
+    assert.deepStrictEqual(Array.from(res1.newlyUnlockedTitles), ["🎖️ 베테랑 집사"]);
+    assert.deepStrictEqual(Array.from(res1.newlyUnlockedEndings), ["cat:배고픔", "cat:외로움"]);
+    assert.strictEqual(res1.collection.best_age, 42);
+    assert.strictEqual(res1.collection.total_runs, 1);
+
+    // 동일 기록 재입력 시 새로 해금되지 않음
+    const res2 = ctx.recordCollectionGameOver(
+      {{ name: "모찌2", animal_type: "cat", age: 40 }},
+      "배고픔"
+    );
+    assert.deepStrictEqual(Array.from(res2.newlyUnlockedTitles), []);
+    assert.deepStrictEqual(Array.from(res2.newlyUnlockedEndings), []);
+    assert.strictEqual(res2.collection.best_age, 42);
+    assert.strictEqual(res2.collection.total_runs, 2);
+
+    // localStorage 키 확인
+    const persisted = JSON.parse(mockStorage.getItem("raising_pet_collection_v1"));
+    assert(persisted.titles.includes("🎖️ 베테랑 집사"));
+    assert(persisted.endings.includes("cat:배고픔"));
+    assert(persisted.endings.includes("cat:외로움"));
+
+    // 3) 도감 모달 HTML 검증 (해금 vs 미해금)
+    const modalHtml = ctx.renderCollectionModal();
+    assert(modalHtml.includes('id="collectionModal"'));
+    assert(modalHtml.includes("🎖️ 베테랑 집사"));
+    assert(modalHtml.includes("🔒 미해금 칭호"));
+    assert(modalHtml.includes("col-ending-chip unlocked"));
+    assert(modalHtml.includes("col-ending-chip locked"));
+
+    // 4) 게임오버 화면 PNG 저장 버튼 & 도감 버튼 확인
+    const goHtml = ctx.renderGameOverScreen({{
+      hamster: {{ name: "<b>테스트</b>", animal_type: "hamster", age: 20, difficulty: "normal" }},
+      death_reason: "배고픔",
+      logs: ["밥을 줬어요!", "놀아줬어요!"],
+    }});
+    assert(goHtml.includes('onclick="downloadMemorialCardPng()"'));
+    assert(goHtml.includes("🖼️ 추모카드 이미지 저장"));
+    assert(goHtml.includes('onclick="showCollectionModal()"'));
+
+    // 5) 추모카드 SVG 생성 및 XML/XSS 이스케이프 검증 (외부 CDN 없음)
+    const svg = ctx.buildMemorialCardSvg({{
+      name: `🐹 <script>alert("x&y")</script>`,
+      species: "햄스터 · 유아",
+      title: `🔰 초보 "집사" & <테스트>`,
+      cause: `배고픔'으로 떠남`,
+      ageText: "20턴의 짧은 생을 마감하다",
+      ageNum: 20,
+      animalType: "hamster",
+      feedN: 3,
+      playN: 2,
+      cleanN: 1,
+      dateStr: "2026.12.22",
+    }});
+    assert(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'));
+    assert(svg.endsWith("</svg>"));
+    assert(!svg.includes("<script>"));
+    assert(svg.includes("&lt;script&gt;alert(&quot;x&amp;y&quot;)&lt;/script&gt;"));
+    assert(svg.includes("&quot;집사&quot; &amp; &lt;테스트&gt;"));
+    assert(!svg.includes("https://") && !svg.includes("http://www.w3.org/2000/svg") === false);
+    assert(!svg.includes("cdn"));
+
+    // 6) 게임 화면 모바일 고정 액션바 클래스 및 도감 버튼 확인
+    const gameHtml = ctx.renderGameScreen({{
+      hamster: {{ name: "콩이", animal_type: "dog", age: 5, hunger: 50, happiness: 50, cleanliness: 50 }},
+      mood: "happy",
+      logs: [],
+    }});
+    assert(gameHtml.includes("action-bar-sticky"));
+    assert(gameHtml.includes("📖 도감"));
+    console.log("UI_TRACK_8_OK");
+    """
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert "UI_TRACK_8_OK" in run.stdout

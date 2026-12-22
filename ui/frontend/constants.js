@@ -327,3 +327,171 @@ function deleteLocalSave(key) {
     return "⚠️ 삭제 실패: " + e.message;
   }
 }
+
+/* ══════════════════════════════════════════════════════
+   COLLECTION / ENCYCLOPEDIA (도감) STORAGE
+   ══════════════════════════════════════════════════════ */
+var COLLECTION_KEY = "raising_pet_collection_v1";
+var ANIMAL_ORDER = ["hamster", "rabbit", "cat", "dog", "human"];
+var ENDING_REASONS = [
+  { key: "배고픔", emoji: "🍖", label: "배고픔" },
+  { key: "외로움", emoji: "💔", label: "외로움" },
+  { key: "불결함", emoji: "🫧", label: "불결함" },
+  { key: "수명",   emoji: "🌟", label: "천수(수명)" },
+];
+
+function _defaultCollection() {
+  return { version: 1, titles: [], endings: [], best_age: 0, total_runs: 0 };
+}
+
+function _uniqueStrings(arr) {
+  if (!Array.isArray(arr)) return [];
+  var seen = {};
+  var out = [];
+  for (var i = 0; i < arr.length; i++) {
+    var val = typeof arr[i] === "string" ? arr[i].trim() : "";
+    if (val && !seen[val]) {
+      seen[val] = true;
+      out.push(val);
+    }
+  }
+  return out;
+}
+
+function loadCollection() {
+  try {
+    var raw = localStorage.getItem(COLLECTION_KEY);
+    if (!raw) return _defaultCollection();
+    var parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return _defaultCollection();
+    var bestAge = Number(parsed.best_age);
+    var totalRuns = Number(parsed.total_runs);
+    return {
+      version: 1,
+      titles: _uniqueStrings(parsed.titles),
+      endings: _uniqueStrings(parsed.endings),
+      best_age: Number.isFinite(bestAge) ? Math.max(0, Math.floor(bestAge)) : 0,
+      total_runs: Number.isFinite(totalRuns) ? Math.max(0, Math.floor(totalRuns)) : 0,
+    };
+  } catch (e) {
+    return _defaultCollection();
+  }
+}
+
+function saveCollection(col) {
+  try {
+    var normalized = {
+      version: 1,
+      titles: _uniqueStrings(col && col.titles),
+      endings: _uniqueStrings(col && col.endings),
+      best_age: Math.max(0, Math.floor(Number(col && col.best_age) || 0)),
+      total_runs: Math.max(0, Math.floor(Number(col && col.total_runs) || 0)),
+    };
+    localStorage.setItem(COLLECTION_KEY, JSON.stringify(normalized));
+    return normalized;
+  } catch (e) {
+    return col || _defaultCollection();
+  }
+}
+
+function extractEndingReasons(deathReason) {
+  var validKeys = ENDING_REASONS.map(function(r) { return r.key; });
+  var found = [];
+  var text = typeof deathReason === "string" ? deathReason : "";
+  text.split(",").forEach(function(part) {
+    var trimmed = part.trim();
+    if (validKeys.indexOf(trimmed) >= 0 && found.indexOf(trimmed) < 0) {
+      found.push(trimmed);
+    }
+  });
+  return found.length ? found : ["수명"];
+}
+
+function recordCollectionGameOver(hamster, deathReason) {
+  var col = loadCollection();
+  if (!hamster || typeof hamster !== "object") {
+    return { collection: col, newlyUnlockedTitles: [], newlyUnlockedEndings: [] };
+  }
+  var animalType = Object.prototype.hasOwnProperty.call(ANIMAL_NAMES, hamster.animal_type)
+    ? hamster.animal_type : "hamster";
+  var age = Math.max(0, Math.floor(Number(hamster.age) || 0));
+  var title = getTitle(age);
+  var reasons = extractEndingReasons(deathReason);
+
+  var newlyUnlockedTitles = [];
+  var newlyUnlockedEndings = [];
+
+  if (col.titles.indexOf(title) < 0) {
+    col.titles.push(title);
+    newlyUnlockedTitles.push(title);
+  }
+  reasons.forEach(function(reason) {
+    var endingKey = animalType + ":" + reason;
+    if (col.endings.indexOf(endingKey) < 0) {
+      col.endings.push(endingKey);
+      newlyUnlockedEndings.push(endingKey);
+    }
+  });
+
+  if (age > col.best_age) col.best_age = age;
+  col.total_runs += 1;
+  col = saveCollection(col);
+
+  return {
+    collection: col,
+    newlyUnlockedTitles: newlyUnlockedTitles,
+    newlyUnlockedEndings: newlyUnlockedEndings,
+  };
+}
+
+function getCollectionSummary() {
+  var col = loadCollection();
+  var titleItems = TITLES.map(function(entry) {
+    var minAge = entry[0];
+    var label = entry[1];
+    return {
+      minAge: minAge,
+      label: label,
+      unlocked: col.titles.indexOf(label) >= 0,
+    };
+  });
+  var unlockedTitleCount = titleItems.filter(function(t) { return t.unlocked; }).length;
+
+  var endingsByAnimal = ANIMAL_ORDER.map(function(animalKey) {
+    var reasons = ENDING_REASONS.map(function(r) {
+      var key = animalKey + ":" + r.key;
+      return {
+        key: key,
+        reason: r.key,
+        emoji: r.emoji,
+        label: r.label,
+        unlocked: col.endings.indexOf(key) >= 0,
+      };
+    });
+    var unlockedCount = reasons.filter(function(r) { return r.unlocked; }).length;
+    return {
+      animal: animalKey,
+      emoji: ANIMAL_EMOJIS[animalKey] || "🐾",
+      name: ANIMAL_NAMES[animalKey] || animalKey,
+      reasons: reasons,
+      unlockedCount: unlockedCount,
+      totalCount: reasons.length,
+    };
+  });
+
+  var totalEndingCount = ANIMAL_ORDER.length * ENDING_REASONS.length;
+  var unlockedEndingCount = endingsByAnimal.reduce(function(acc, item) {
+    return acc + item.unlockedCount;
+  }, 0);
+
+  return {
+    titles: titleItems,
+    endingsByAnimal: endingsByAnimal,
+    unlockedTitleCount: unlockedTitleCount,
+    totalTitleCount: titleItems.length,
+    unlockedEndingCount: unlockedEndingCount,
+    totalEndingCount: totalEndingCount,
+    bestAge: col.best_age,
+    totalRuns: col.total_runs,
+  };
+}

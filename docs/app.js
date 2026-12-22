@@ -52,6 +52,23 @@ function closePrivacyModal() {
 }
 
 /* ══════════════════════════════════════════════════════
+   COLLECTION / ENCYCLOPEDIA MODAL (도감)
+   ══════════════════════════════════════════════════════ */
+function showCollectionModal() {
+  var existing = document.getElementById("collectionModal");
+  if (existing) existing.remove();
+  var container = document.createElement("div");
+  container.id = "collectionModalWrap";
+  container.innerHTML = renderCollectionModal();
+  document.body.appendChild(container.firstElementChild);
+}
+
+function closeCollectionModal() {
+  var modal = document.getElementById("collectionModal");
+  if (modal) modal.remove();
+}
+
+/* ══════════════════════════════════════════════════════
    CONTACT MODAL
    ══════════════════════════════════════════════════════ */
 function showContactModal(presetType) {
@@ -175,6 +192,13 @@ function onStartGame() {
    KEYDOWN EVENT LISTENER
    ══════════════════════════════════════════════════════ */
 document.addEventListener("keydown", function(e) {
+  if (e.key === "Escape") {
+    closeCollectionModal();
+    closeSaveModal();
+    closeContactModal();
+    closePrivacyModal();
+    return;
+  }
   if (e.key === "Enter" && document.getElementById("nameInput")) onStartGame();
 });
 
@@ -264,6 +288,7 @@ function onRender(event) {
   const app = document.getElementById("app");
   if (gs.screen === "start") {
     window._currentSaveKey = null;
+    window._lastRecordedGameOverKey = null;
     clearInterval(window._bubbleTimer); clearTimeout(window._bubbleFirstTimer); clearInterval(window._decayTimer);
     /* 부드러운 화면 전환: 기존 화면을 페이드아웃 후 시작 화면 표시 */
     if (app.querySelector("#game-screen") || app.querySelector(".gameover-screen")) {
@@ -280,9 +305,26 @@ function onRender(event) {
     }
   } else if (gs.screen === "gameover") {
     clearInterval(window._bubbleTimer); clearTimeout(window._bubbleFirstTimer); clearInterval(window._decayTimer);
-    if (gs.hamster) window._currentDifficulty = gs.hamster.difficulty || "normal";
+    if (gs.hamster) {
+      window._currentDifficulty = gs.hamster.difficulty || "normal";
+      var goKey = [
+        gs.hamster.name || "",
+        gs.hamster.animal_type || "hamster",
+        gs.hamster.age || 0,
+        gs.death_reason || "",
+        (gs.logs || []).length
+      ].join("|");
+      if (window._lastRecordedGameOverKey !== goKey && typeof recordCollectionGameOver === "function") {
+        window._lastRecordedGameOverKey = goKey;
+        var colRes = recordCollectionGameOver(gs.hamster, gs.death_reason);
+        if (!gs.toast && (colRes.newlyUnlockedTitles.length > 0 || colRes.newlyUnlockedEndings.length > 0)) {
+          showToast("📖 도감에 새로운 기록이 해금되었어요!");
+        }
+      }
+    }
     app.innerHTML = renderGameOverScreen(gs);
   } else {
+    window._lastRecordedGameOverKey = null;
     const h = gs.hamster;
     const animal = h.animal_type || "hamster";
     window._currentDifficulty = h.difficulty || "normal";

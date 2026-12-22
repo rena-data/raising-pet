@@ -94,6 +94,9 @@ function renderStartScreen() {
     +   '<button class="sa-primary" onclick="onStartGame()">🎮 게임 시작!</button>'
     +   '<button class="sa-secondary" onclick="showSaveListModal(\'load_start\')">' + continueLabel + '</button>'
     + '</div>'
+    + '<div class="start-sub-actions">'
+    +   '<button class="sa-collection" onclick="showCollectionModal()">📖 도감</button>'
+    + '</div>'
     + '<div id="startWarning"></div>'
     + '<div class="footer-links">'
     +   '<a href="javascript:void(0)" onclick="showPrivacyModal()">🔒 개인정보처리방침</a>'
@@ -119,7 +122,10 @@ function renderGameScreen(s) {
 
   return `
   <div class="${containerCls}" id="game-screen">
-    <div class="top-nav"><button class="home-btn" onclick="onGoHome()">🏠 홈으로</button></div>
+    <div class="top-nav">
+      <button class="home-btn collection-nav-btn" onclick="showCollectionModal()">📖 도감</button>
+      <button class="home-btn" onclick="onGoHome()">🏠 홈으로</button>
+    </div>
     <div class="section-header">📊 상태</div>
     <div class="section-body">
       <div class="status-row">
@@ -135,8 +141,8 @@ function renderGameScreen(s) {
       </div>
     </div>
     <div class="section-header">🎮 행동</div>
-    <div class="section-body">
-      <div class="btn-row">
+    <div class="section-body action-section-body">
+      <div class="btn-row action-bar-sticky" role="toolbar" aria-label="동물 돌보기 행동">
         <button class="action-btn feed" onclick="onActionClick('feed')">🍖 밥 주기</button>
         <button class="action-btn play" onclick="onActionClick('play')">🎾 놀아주기</button>
         <button class="action-btn clean" onclick="onActionClick('clean')">🛁 목욕하기</button>
@@ -210,16 +216,18 @@ function renderMemorialCard(h, deathReason, logs) {
   const dateStr = now.getFullYear() + "." + String(now.getMonth()+1).padStart(2,"0") + "." + String(now.getDate()).padStart(2,"0");
 
   const safeAge = Number(h.age) || 0;
+  const speciesText = `${animalName} · ${stageLabel}`;
+  const causeText = `${deathReason}(으)로 떠남`;
   return `
-  <div class="memorial-card" id="memorialCard" data-age="${safeAge}" data-title="${escHtml(title)}">
+  <div class="memorial-card" id="memorialCard" data-age="${safeAge}" data-title="${escHtml(title)}" data-animal="${escHtml(animal)}" data-name="${escHtml(h.name)}" data-species="${escHtml(speciesText)}" data-cause="${escHtml(causeText)}" data-date="${escHtml(dateStr)}">
     <div class="memorial-stars">${generateStars(25)}</div>
     <div class="memorial-header">In Loving Memory</div>
     <div class="memorial-svg">${buildAnimalSVG(animal, "dead", safeAge)}</div>
     <div class="memorial-name">${emoji} ${escHtml(h.name)}</div>
-    <div class="memorial-species">${escHtml(animalName)} · ${escHtml(stageLabel)}</div>
+    <div class="memorial-species">${escHtml(speciesText)}</div>
     <div class="memorial-title">${escHtml(title)}</div>
     <div class="memorial-divider"></div>
-    <div class="memorial-cause">${escHtml(deathReason)}(으)로 떠남</div>
+    <div class="memorial-cause">${escHtml(causeText)}</div>
     <div class="memorial-age">${safeAge}턴의 짧은 생을 마감하다</div>
     <div class="memorial-stats">
       <div class="memorial-stat"><div class="memorial-stat-val">${acts.feed}</div><div class="memorial-stat-label">밥 준 횟수</div></div>
@@ -237,6 +245,9 @@ function renderMemorialCard(h, deathReason, logs) {
         <button class="share-icon s-insta" onclick="shareMemorial('instagram')" title="Instagram (텍스트 복사)"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M7.5 2h9A5.5 5.5 0 0 1 22 7.5v9a5.5 5.5 0 0 1-5.5 5.5h-9A5.5 5.5 0 0 1 2 16.5v-9A5.5 5.5 0 0 1 7.5 2zm0 2A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20h9a3.5 3.5 0 0 0 3.5-3.5v-9A3.5 3.5 0 0 0 16.5 4h-9zM12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm4.75-2.75a.88.88 0 1 1 0 1.75.88.88 0 0 1 0-1.75z"/></svg></button>
         <button class="share-icon s-blog" onclick="shareMemorial('blog')" title="네이버 블로그"><span>N</span></button>
       </div>
+      <div class="share-row-png">
+        <button class="share-btn-png" onclick="downloadMemorialCardPng()">🖼️ 추모카드 이미지 저장</button>
+      </div>
       <div class="share-row-sub">
         <button class="share-btn-text s-copy" onclick="shareMemorial('url')">🔗 링크 복사</button>
         <button class="share-btn-text s-copy" onclick="shareMemorial('text')">📋 텍스트 복사</button>
@@ -249,10 +260,14 @@ function _getShareData() {
   const card = document.getElementById("memorialCard");
   if (!card) return null;
   const name = card.querySelector(".memorial-name")?.textContent || "";
-  const cause = card.querySelector(".memorial-cause")?.textContent || "";
+  const rawName = card.dataset.name || name;
+  const species = card.dataset.species || card.querySelector(".memorial-species")?.textContent || "";
+  const cause = card.dataset.cause || card.querySelector(".memorial-cause")?.textContent || "";
   const ageText = card.querySelector(".memorial-age")?.textContent || "";
   const title = card.dataset.title || "";
   const ageNum = card.dataset.age || "0";
+  const animalType = card.dataset.animal || "hamster";
+  const dateStr = card.dataset.date || card.querySelector(".memorial-date")?.textContent || "";
   const stats = card.querySelectorAll(".memorial-stat-val");
   const feedN = stats[0]?.textContent || "0";
   const playN = stats[1]?.textContent || "0";
@@ -263,7 +278,125 @@ function _getShareData() {
 
   const blogText = `🪦 추모합니다 — ${name}\n\n칭호: ${title}\n${cause}\n${ageText}\n\n🍖 밥 ${feedN}회 | 🎾 놀기 ${playN}회 | 🛁 씻기기 ${cleanN}회\n\n이 킹받는 게임에서 나는 ${ageNum}턴을 버텼습니다.\n몇 턴까지 살릴 수 있을까요? 도전해보세요!\n\n#킹받는펫키우기 #동물키우기챌린지 #다마고치`;
 
-  return { name, title, cause, ageText, ageNum, feedN, playN, cleanN, shareUrl, snsText, blogText };
+  return { name, rawName, species, title, cause, ageText, ageNum, animalType, dateStr, feedN, playN, cleanN, shareUrl, snsText, blogText };
+}
+
+function buildMemorialCardSvg(d) {
+  const data = d || {};
+  const safeName = escHtml(data.name || "작은 친구");
+  const safeSpecies = escHtml(data.species || "");
+  const safeTitle = escHtml(data.title || "");
+  const safeCause = escHtml(data.cause || "");
+  const safeAgeText = escHtml(data.ageText || ((Number(data.ageNum) || 0) + "턴의 짧은 생을 마감하다"));
+  const safeDate = escHtml(data.dateStr || "");
+  const feedN = escHtml(String(data.feedN != null ? data.feedN : 0));
+  const playN = escHtml(String(data.playN != null ? data.playN : 0));
+  const cleanN = escHtml(String(data.cleanN != null ? data.cleanN : 0));
+  const ageNum = Number(data.ageNum) || 0;
+  const animalType = data.animalType || "hamster";
+
+  let petArtSvg = "";
+  if (typeof buildAnimalSVG === "function") {
+    const rawSvg = buildAnimalSVG(animalType, "dead", ageNum);
+    const inner = rawSvg.replace(/^<svg[^>]*>/i, "").replace(/<\/svg>\s*$/i, "");
+    petArtSvg = `<svg x="200" y="92" width="200" height="222" viewBox="0 0 360 400" shape-rendering="crispEdges">${inner}</svg>`;
+  }
+
+  const starCoords = [
+    [52, 48, 2], [118, 84, 1.5], [488, 62, 2.2], [542, 118, 1.6], [82, 210, 1.4],
+    [526, 240, 2], [66, 390, 1.8], [534, 420, 1.5], [104, 580, 2], [496, 610, 1.7],
+    [164, 44, 1.3], [430, 96, 1.4], [552, 530, 2], [44, 670, 1.6], [514, 704, 1.4]
+  ];
+  const starsSvg = starCoords.map(function(st) {
+    return `<circle cx="${st[0]}" cy="${st[1]}" r="${st[2]}" fill="#FFFFFF" opacity="0.65"/>`;
+  }).join("");
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="760" viewBox="0 0 600 760">
+  <defs>
+    <linearGradient id="memBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1A1A2E"/>
+      <stop offset="45%" stop-color="#16213E"/>
+      <stop offset="100%" stop-color="#0F3460"/>
+    </linearGradient>
+    <linearGradient id="memDiv" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E94560" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#E94560" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#E94560" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="588" height="748" rx="24" fill="url(#memBg)" stroke="#E94560" stroke-width="4"/>
+  <rect x="18" y="18" width="564" height="724" rx="18" fill="none" stroke="#E94560" stroke-opacity="0.25" stroke-width="1.5"/>
+  ${starsSvg}
+  <text x="300" y="64" text-anchor="middle" fill="#E94560" font-size="18" font-weight="700" letter-spacing="4" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">IN LOVING MEMORY</text>
+  <rect x="188" y="84" width="224" height="238" rx="18" fill="#0B132B" fill-opacity="0.45" stroke="#E94560" stroke-opacity="0.3" stroke-width="1.5"/>
+  ${petArtSvg}
+  <text x="300" y="368" text-anchor="middle" fill="#F0E6D3" font-size="32" font-weight="800" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">${safeName}</text>
+  <text x="300" y="400" text-anchor="middle" fill="#A0B0C0" font-size="18" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">${safeSpecies}</text>
+  <text x="300" y="438" text-anchor="middle" fill="#FFD700" font-size="22" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">${safeTitle}</text>
+  <rect x="180" y="460" width="240" height="2" fill="url(#memDiv)"/>
+  <text x="300" y="498" text-anchor="middle" fill="#E94560" font-size="20" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">${safeCause}</text>
+  <text x="300" y="530" text-anchor="middle" fill="#C8D6E5" font-size="18" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">${safeAgeText}</text>
+  <g transform="translate(0, 560)">
+    <rect x="70" y="0" width="136" height="74" rx="12" fill="#FFFFFF" fill-opacity="0.06" stroke="#F0E6D3" stroke-opacity="0.16"/>
+    <text x="138" y="34" text-anchor="middle" fill="#F0E6D3" font-size="24" font-weight="800" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">${feedN}</text>
+    <text x="138" y="58" text-anchor="middle" fill="#8FA3B8" font-size="14" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">🍖 밥 준 횟수</text>
+    <rect x="232" y="0" width="136" height="74" rx="12" fill="#FFFFFF" fill-opacity="0.06" stroke="#F0E6D3" stroke-opacity="0.16"/>
+    <text x="300" y="34" text-anchor="middle" fill="#F0E6D3" font-size="24" font-weight="800" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">${playN}</text>
+    <text x="300" y="58" text-anchor="middle" fill="#8FA3B8" font-size="14" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">🎾 놀아준 횟수</text>
+    <rect x="394" y="0" width="136" height="74" rx="12" fill="#FFFFFF" fill-opacity="0.06" stroke="#F0E6D3" stroke-opacity="0.16"/>
+    <text x="462" y="34" text-anchor="middle" fill="#F0E6D3" font-size="24" font-weight="800" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">${cleanN}</text>
+    <text x="462" y="58" text-anchor="middle" fill="#8FA3B8" font-size="14" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">🛁 씻긴 횟수</text>
+  </g>
+  <rect x="180" y="662" width="240" height="2" fill="url(#memDiv)"/>
+  <text x="300" y="694" text-anchor="middle" fill="#7F95AA" font-size="15" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">${safeDate}</text>
+  <text x="300" y="722" text-anchor="middle" fill="#5C748C" font-size="13" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">🐾 동물 키우기 · #킹받는펫키우기</text>
+</svg>`;
+}
+
+function downloadMemorialCardPng() {
+  const d = _getShareData();
+  if (!d) {
+    showToast("⚠️ 추모카드 정보를 찾을 수 없어요");
+    return;
+  }
+  try {
+    const svgStr = buildMemorialCardSvg(d);
+    const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+    const urlApi = window.URL || window.webkitURL;
+    const svgUrl = urlApi.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = function() {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1200;
+        canvas.height = 1520;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#1A1A2E";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const pngUrl = canvas.toDataURL("image/png");
+        const safeFile = String(d.rawName || "pet").replace(/[^\w가-힣-]/g, "_").substring(0, 32) || "pet";
+        const link = document.createElement("a");
+        link.href = pngUrl;
+        link.download = `memorial_${safeFile}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        showToast("🖼️ 추모카드 이미지를 저장했어요!");
+      } catch (err) {
+        showToast("⚠️ 이미지 생성에 실패했어요");
+      } finally {
+        urlApi.revokeObjectURL(svgUrl);
+      }
+    };
+    img.onerror = function() {
+      urlApi.revokeObjectURL(svgUrl);
+      showToast("⚠️ 추모카드 렌더링에 실패했어요");
+    };
+    img.src = svgUrl;
+  } catch (e) {
+    showToast("⚠️ 이 브라우저에서는 이미지 저장을 지원하지 않아요");
+  }
 }
 
 function _copyTextSafe(text, okMsg) {
@@ -311,7 +444,10 @@ function renderGameOverScreen(s) {
       <div class="rage-quote-text">${escHtml(quote.text)}</div>
       <div class="rage-quote-sub">${escHtml(quote.sub)}</div>
     </div>
-    <button class="restart-btn" onclick="sendAction('restart')">🔄 그래도 다시 하기</button>
+    <div class="gameover-actions">
+      <button class="restart-btn" onclick="sendAction('restart')">🔄 그래도 다시 하기</button>
+      <button class="gameover-collection-btn" onclick="showCollectionModal()">📖 도감 보기</button>
+    </div>
     <div style="margin-top:16px"><div class="section-header">📋 최근 활동 로그</div><div class="section-body">${renderLogList(s.logs)}</div></div>
   </div>`;
 }
@@ -472,6 +608,71 @@ function renderPrivacyModal() {
         <h3>8. 방침 변경</h3>
         <p>이 방침은 시행일로부터 적용되며, 변경 시 서비스 내 공지를 통해 안내합니다.</p>
         <div class="privacy-date">시행일: 2026년 2월 16일</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ══════════════════════════════════════════════════════
+   도감 모달 (칭호 & 동물 엔딩 컬렉션)
+   ══════════════════════════════════════════════════════ */
+function renderCollectionModal() {
+  const summary = typeof getCollectionSummary === "function"
+    ? getCollectionSummary()
+    : { titles: [], endingsByAnimal: [], unlockedTitleCount: 0, totalTitleCount: 0, unlockedEndingCount: 0, totalEndingCount: 0, bestAge: 0, totalRuns: 0 };
+
+  const titlesHtml = summary.titles.map(function(item) {
+    const cls = item.unlocked ? "unlocked" : "locked";
+    const condText = item.minAge > 0 ? (item.minAge + "턴 이상") : "0~14턴";
+    const displayLabel = item.unlocked ? escHtml(item.label) : "🔒 미해금 칭호";
+    return `<div class="col-title-card ${cls}">
+      <div class="col-title-name">${displayLabel}</div>
+      <div class="col-title-cond">${escHtml(condText)}</div>
+    </div>`;
+  }).join("");
+
+  const endingsHtml = summary.endingsByAnimal.map(function(group) {
+    const chips = group.reasons.map(function(r) {
+      const cls = r.unlocked ? "unlocked" : "locked";
+      const text = r.unlocked ? `${r.emoji} ${escHtml(r.label)}` : `🔒 ${escHtml(r.label)}`;
+      return `<span class="col-ending-chip ${cls}">${text}</span>`;
+    }).join("");
+    return `<div class="col-animal-card">
+      <div class="col-animal-head">
+        <span class="col-animal-name">${group.emoji} ${escHtml(group.name)}</span>
+        <span class="col-animal-count">${group.unlockedCount}/${group.totalCount}</span>
+      </div>
+      <div class="col-ending-chips">${chips}</div>
+    </div>`;
+  }).join("");
+
+  return `
+  <div class="privacy-backdrop" id="collectionModal" onclick="if(event.target===this)closeCollectionModal()">
+    <div class="privacy-box collection-box">
+      <div class="privacy-header collection-header">
+        <span>📖 동물 &amp; 칭호 도감</span>
+        <button class="privacy-close" onclick="closeCollectionModal()" aria-label="닫기">&times;</button>
+      </div>
+      <div class="privacy-body collection-body">
+        <div class="col-summary-row">
+          <div class="col-summary-card">
+            <div class="col-summary-val">${summary.unlockedTitleCount}/${summary.totalTitleCount}</div>
+            <div class="col-summary-label">해금 칭호</div>
+          </div>
+          <div class="col-summary-card">
+            <div class="col-summary-val">${summary.unlockedEndingCount}/${summary.totalEndingCount}</div>
+            <div class="col-summary-label">발견 엔딩</div>
+          </div>
+          <div class="col-summary-card">
+            <div class="col-summary-val">${summary.bestAge}턴</div>
+            <div class="col-summary-label">최고 기록</div>
+          </div>
+        </div>
+        <div class="col-section-title">🏆 칭호 도감</div>
+        <div class="col-title-grid">${titlesHtml}</div>
+        <div class="col-section-title">🐾 동물별 엔딩 도감</div>
+        <div class="col-animal-list">${endingsHtml}</div>
+        <div class="col-footer-note">총 완료 플레이: ${summary.totalRuns}회 · 기록은 이 브라우저에 저장됩니다</div>
       </div>
     </div>
   </div>`;
