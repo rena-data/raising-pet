@@ -195,15 +195,16 @@ function showSaveListModal(mode) {
       var statusText = sv.is_alive ? "" : " 💀";
       var date = new Date(sv.saved_at * 1000);
       var dateStr = date.getFullYear() + "/" + String(date.getMonth()+1).padStart(2,"0") + "/" + String(date.getDate()).padStart(2,"0") + " " + String(date.getHours()).padStart(2,"0") + ":" + String(date.getMinutes()).padStart(2,"0");
-      var fn = sv.filename.replace(/'/g, "\\'");
+      var safeKey = escHtml(sv.filename);
+      var safeMode = escHtml(mode);
 
-      itemsHtml += '<div class="save-item' + deadClass + '" onclick="onSaveSelect(\'' + fn + "','" + mode + '\')">'
+      itemsHtml += '<div class="save-item' + deadClass + '" data-save-key="' + safeKey + '" data-mode="' + safeMode + '" onclick="onSaveSelect(this.dataset.saveKey, this.dataset.mode)">'
         + '<div class="save-emoji">' + emoji + '</div>'
         + '<div class="save-info">'
         +   '<div class="save-name">' + escHtml(sv.name) + statusText + '</div>'
-        +   '<div class="save-meta">' + animalName + ' · 나이: ' + sv.age + '턴 · ' + dateStr + '</div>'
+        +   '<div class="save-meta">' + animalName + ' · 나이: ' + (Number(sv.age) || 0) + '턴 · ' + dateStr + '</div>'
         + '</div>'
-        + '<button class="save-delete" onclick="event.stopPropagation(); onSaveDelete(\'' + fn + '\')" title="삭제">🗑️</button>'
+        + '<button class="save-delete" data-save-key="' + safeKey + '" onclick="event.stopPropagation(); onSaveDelete(this.dataset.saveKey)" title="삭제">🗑️</button>'
         + '</div>';
     });
   }
@@ -367,5 +368,5 @@ function onRender(event) {
 /* ══════════════════════════════════════════════════════
    INIT
    ══════════════════════════════════════════════════════ */
-window.addEventListener("message", function(event) { if (event.data.type === "streamlit:render") onRender(event); });
+window.addEventListener("message", function(event) { if (event.data && event.data.type === "streamlit:render") onRender(event); });
 stInit();

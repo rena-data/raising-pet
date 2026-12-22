@@ -1,0 +1,329 @@
+/* constants.js - 상수, 통신, 유틸리티 */
+
+/* ══════════════════════════════════════════════════════
+   GLOBAL STATE INITIALIZATION
+   ══════════════════════════════════════════════════════ */
+window._currentDifficulty = "normal";
+window._currentAnimal = "hamster";
+window._actionPlaying = false;
+window._lastGrowthStage = null;
+window._lastRenderedMood = null;
+window._lastRenderedAge = null;
+window._bubbleTimer = null;
+window._bubbleHideTimer = null;
+window._bubbleFirstTimer = null;
+window._lastBubbleMsg = "";
+window._decayTimer = null;
+window._decayStats = { hunger: 50, happiness: 50, cleanliness: 50 };
+window._bubbleAnimal = null;
+window._bubbleMood = null;
+window._bubbleHunger = null;
+window._bubbleHappiness = null;
+window._bubbleCleanliness = null;
+window._selectedAnimal = "hamster";
+window._selectedDifficulty = "normal";
+window._currentSaveKey = null;
+
+/* ══════════════════════════════════════════════════════
+   STREAMLIT COMMUNICATION
+   ══════════════════════════════════════════════════════ */
+function stMsg(type, data) { window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, data), "*"); }
+function stInit()       { stMsg("streamlit:componentReady", { apiVersion: 1 }); }
+function stSetHeight(h) { stMsg("streamlit:setFrameHeight", { height: h }); }
+function stSetValue(v)  { stMsg("streamlit:setComponentValue", { value: v }); }
+function sendAction(action, extra) { stSetValue(Object.assign({ action, ts: Date.now() }, extra || {})); }
+
+/* ══════════════════════════════════════════════════════
+   ANIMAL CONSTANTS
+   ══════════════════════════════════════════════════════ */
+const ANIMAL_EMOJIS = { hamster:"🐹", rabbit:"🐰", cat:"🐱", dog:"🐶", human:"👦" };
+const ANIMAL_NAMES = { hamster:"햄스터", rabbit:"토끼", cat:"고양이", dog:"강아지", human:"아이" };
+const ANIMAL_DESCS = {
+  hamster: "통통하고 볼주머니가 귀여운 햄스터!",
+  rabbit:  "긴 귀와 솜뭉치 꼬리의 토끼!",
+  cat:     "도도하고 사랑스러운 고양이!",
+  dog:     "충성스럽고 활발한 강아지!",
+  human:   "호기심 많고 장난꾸러기인 5~7세 남자아이!",
+};
+
+/* ══════════════════════════════════════════════════════
+   PALETTES PER ANIMAL & MOOD
+   ══════════════════════════════════════════════════════ */
+const AP = {
+  hamster: {
+    happy:  {furL:"#FFE4B5",furM:"#F5C67A",furD:"#D4A04E",belly:"#FFFAF0",cheek:"#FFB6C1",earIn:"#FFAABB"},
+    normal: {furL:"#FFE0A0",furM:"#EDBA6A",furD:"#C99A45",belly:"#FFF8EC",cheek:"#FFD0D8",earIn:"#FFBBCC"},
+    sad:    {furL:"#E8D5A8",furM:"#D0B070",furD:"#A88840",belly:"#F5EDE0",cheek:"#D4A0A0",earIn:"#CCAAAA"},
+    dead:   {furL:"#D8CDB8",furM:"#B8A888",furD:"#908060",belly:"#E8E0D5",cheek:"#C0B0B0",earIn:"#BBAAAA"},
+  },
+  rabbit: {
+    happy:  {furL:"#FFFFFF",furM:"#F5EDE5",furD:"#D8C8B8",belly:"#FFFFFF",cheek:"#FFD0D8",earIn:"#FFB0C0"},
+    normal: {furL:"#FFF8F0",furM:"#EDE2D8",furD:"#C8B8A8",belly:"#FFFEF8",cheek:"#FFC8D0",earIn:"#FFAABC"},
+    sad:    {furL:"#F0E8E0",furM:"#D8CCC0",furD:"#B0A090",belly:"#F5F0E8",cheek:"#D8B0B0",earIn:"#CCAAAA"},
+    dead:   {furL:"#E0D8D0",furM:"#C0B8A8",furD:"#989080",belly:"#E8E0D8",cheek:"#C0B0B0",earIn:"#BBAAAA"},
+  },
+  cat: {
+    happy:  {furL:"#FFD8A8",furM:"#F0A858",furD:"#C08030",belly:"#FFF8F0",cheek:"#FFB8A8",earIn:"#FFAAAA"},
+    normal: {furL:"#FFCC98",furM:"#E09848",furD:"#B07028",belly:"#FFF0E8",cheek:"#FFAA98",earIn:"#FF9999"},
+    sad:    {furL:"#E8C898",furM:"#C89040",furD:"#986830",belly:"#F0E8D8",cheek:"#D0A0A0",earIn:"#CC9999"},
+    dead:   {furL:"#D8CDB8",furM:"#B8A888",furD:"#908060",belly:"#E8E0D5",cheek:"#C0B0B0",earIn:"#BBAAAA"},
+  },
+  dog: {
+    happy:  {furL:"#F5D8A0",furM:"#E0B060",furD:"#B08830",belly:"#FFF8E8",cheek:"#FFB8A0",earIn:"#E0A888"},
+    normal: {furL:"#EED098",furM:"#D0A050",furD:"#A87828",belly:"#FFF0E0",cheek:"#FFAA90",earIn:"#D8A080"},
+    sad:    {furL:"#DCC890",furM:"#C09848",furD:"#907028",belly:"#F0E8D8",cheek:"#D0A0A0",earIn:"#C89888"},
+    dead:   {furL:"#D0C8B0",furM:"#B0A080",furD:"#887858",belly:"#E0D8D0",cheek:"#B8A8A8",earIn:"#AA9898"},
+  },
+  human: {
+    happy:  {furL:"#FFE0C0",furM:"#F5CDA8",furD:"#D4A878",belly:"#5B9BD5",cheek:"#FFB0B8",earIn:"#F5CDA8",hair:"#5A3825",shirt:"#5B9BD5",shorts:"#4A6FA5"},
+    normal: {furL:"#FFDCB8",furM:"#F0C8A0",furD:"#CCA070",belly:"#6AAE6A",cheek:"#FFB8C0",earIn:"#F0C8A0",hair:"#5A3825",shirt:"#6AAE6A",shorts:"#4A8A4A"},
+    sad:    {furL:"#F0D0A8",furM:"#E0B890",furD:"#B89068",belly:"#8898A8",cheek:"#D8A0A0",earIn:"#E0B890",hair:"#5A3825",shirt:"#8898A8",shorts:"#687888"},
+    dead:   {furL:"#E0D0C0",furM:"#D0C0A8",furD:"#A89880",belly:"#A0A0A0",cheek:"#C0B0B0",earIn:"#D0C0A8",hair:"#7A6855",shirt:"#A0A0A0",shorts:"#888888"},
+  },
+};
+function getPal(animal, mood) { return (AP[animal]||AP.hamster)[mood] || AP.hamster.normal; }
+
+/* ══════════════════════════════════════════════════════
+   DIFFICULTY / GROWTH CONFIG
+   ══════════════════════════════════════════════════════ */
+const DIFFICULTY_GROWTH = {
+  easy:   { baby: 10,  child: 25,  teen: 50  },
+  normal: { baby: 15,  child: 40,  teen: 80  },
+  hard:   { baby: 30,  child: 80,  teen: 150 },
+};
+const GROWTH_BASE = {
+  baby:  { scale: 0.60, label: "아기", emoji: "🐣" },
+  child: { scale: 0.75, label: "유아", emoji: "🌱" },
+  teen:  { scale: 0.88, label: "청년", emoji: "🌿" },
+  adult: { scale: 1.0,  label: "성체", emoji: "⭐" },
+};
+const GROWTH_ORDER = ["baby", "child", "teen", "adult"];
+
+function getGrowthThresholds() {
+  var d = DIFFICULTY_GROWTH[window._currentDifficulty] || DIFFICULTY_GROWTH.normal;
+  return {
+    baby:  { ...GROWTH_BASE.baby,  maxAge: d.baby },
+    child: { ...GROWTH_BASE.child, maxAge: d.child },
+    teen:  { ...GROWTH_BASE.teen,  maxAge: d.teen },
+    adult: { ...GROWTH_BASE.adult, maxAge: Infinity },
+  };
+}
+/* GROWTH_STAGES 호환: 기존 코드에서 참조하는 곳 대응 */
+function get_GROWTH_STAGES() { return getGrowthThresholds(); }
+
+function getGrowthStage(age) {
+  var gs = getGrowthThresholds();
+  if (age <= gs.baby.maxAge) return "baby";
+  if (age <= gs.child.maxAge) return "child";
+  if (age <= gs.teen.maxAge) return "teen";
+  return "adult";
+}
+
+/* ══════════════════════════════════════════════════════
+   DIFFICULTY DESCRIPTIONS
+   ══════════════════════════════════════════════════════ */
+const DIFFICULTY_DESCS = {
+  easy:   "🌻 성장이 빨라 진화를 쉽게 볼 수 있어요",
+  normal: "🔥 적당한 난이도로 성장합니다",
+  hard:   "💀 성체까지 오래 걸려요... 킹받음 주의",
+};
+
+/* ══════════════════════════════════════════════════════
+   TITLE SYSTEM
+   ══════════════════════════════════════════════════════ */
+const TITLES = [
+  [100, "🏆 전설의 집사"],
+  [80, "👑 동물 마스터"],
+  [60, "⭐ 프로 집사"],
+  [40, "🎖️ 베테랑 집사"],
+  [25, "📋 3일차 집사"],
+  [15, "🔰 초보 집사"],
+  [0, "💀 학대범"],
+];
+
+function getTitle(age) {
+  for (var i = 0; i < TITLES.length; i++) {
+    if (age >= TITLES[i][0]) return TITLES[i][1];
+  }
+  return TITLES[TITLES.length - 1][1];
+}
+
+/* ══════════════════════════════════════════════════════
+   DECAY CONSTANT (growth-stage aware)
+   ══════════════════════════════════════════════════════ */
+const GROWTH_DECAY_MULT = { baby: 0.8, child: 1.0, teen: 1.3, adult: 1.6 };
+const DECAY_PER_SEC = 7 / 60;  /* base: 7 per minute */
+
+function getDecayPerSec(age) {
+  var stage = getGrowthStage(age);
+  var mult = GROWTH_DECAY_MULT[stage] || 1.0;
+  return (7 * mult) / 60;
+}
+
+/* ══════════════════════════════════════════════════════
+   UTILITY FUNCTIONS
+   ══════════════════════════════════════════════════════ */
+function escHtml(s) {
+  if (s === null || s === undefined) return "";
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.remove("show"), 2500);
+}
+
+function dangerClass(val) {
+  if (val <= 15) return "critical";
+  if (val <= 30) return "warn";
+  return "";
+}
+
+function updateDangerClasses(barId, valId, val) {
+  const bar = document.getElementById(barId);
+  const v = document.getElementById(valId);
+  if (!bar) return;
+  bar.classList.remove("warn", "critical");
+  if (v) v.classList.remove("warn", "critical");
+  if (val <= 15) { bar.classList.add("critical"); if (v) v.classList.add("critical"); }
+  else if (val <= 30) { bar.classList.add("warn"); if (v) v.classList.add("warn"); }
+}
+
+/* ══════════════════════════════════════════════════════
+   ANALYTICS CONSENT
+   ══════════════════════════════════════════════════════ */
+function getConsent() { return localStorage.getItem('analytics_consent'); }
+function setConsent(val) { localStorage.setItem('analytics_consent', val); }
+function hasConsentDecision() { return getConsent() !== null; }
+
+/* ══════════════════════════════════════════════════════
+   LOCAL STORAGE SAVE HELPERS
+   ══════════════════════════════════════════════════════ */
+var LS_PREFIX = "petgame_save_";
+var SAVE_VERSION = 1;
+
+function _generateSaveKey(name, animalType) {
+  var safe = (name || "").replace(/[^\w가-힣-]/g, '_').substring(0, 50) || "unnamed";
+  var uid = Date.now().toString(36);
+  return LS_PREFIX + safe + "_" + (animalType || "hamster") + "_" + uid;
+}
+
+function saveToLocal(gameState) {
+  try {
+    var h = gameState.hamster;
+    if (!h) return "⚠️ 저장할 데이터가 없어요.";
+    var key = window._currentSaveKey || _generateSaveKey(h.name, h.animal_type);
+    var data = {
+      version: SAVE_VERSION,
+      hamster: h,
+      logs: gameState.logs || [],
+      inventory: gameState.inventory || {},
+      save_meta: gameState.save_meta || {},
+      saved_at: Date.now() / 1000
+    };
+    localStorage.setItem(key, JSON.stringify(data));
+    window._currentSaveKey = key;
+    return "💾 저장되었어요! (" + h.name + ")";
+  } catch (e) {
+    return "⚠️ 저장 실패: " + e.message;
+  }
+}
+
+function listLocalSaves() {
+  var saves = [];
+  try {
+    for (var i = 0; i < localStorage.length; i++) {
+      var key = localStorage.key(i);
+      if (key.indexOf(LS_PREFIX) !== 0) continue;
+      try {
+        var data = JSON.parse(localStorage.getItem(key));
+        var h = data.hamster;
+        if (!h) continue;
+        saves.push({
+          filename: key,
+          name: h.name || "?",
+          animal_type: h.animal_type || "hamster",
+          age: h.age || 0,
+          is_alive: h.is_alive !== false,
+          saved_at: data.saved_at || 0
+        });
+      } catch (e) { continue; }
+    }
+    saves.sort(function(a, b) { return b.saved_at - a.saved_at; });
+  } catch (e) {}
+  return saves;
+}
+
+function _clampStat(val, fallback) {
+  var n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function migrateSaveData(data) {
+  if (!data || typeof data !== "object" || !data.hamster || typeof data.hamster !== "object") {
+    return null;
+  }
+  var raw = data.hamster;
+  var name = typeof raw.name === "string" ? raw.name.trim() : "";
+  if (!name) return null;
+  var animalType = Object.prototype.hasOwnProperty.call(ANIMAL_NAMES, raw.animal_type)
+    ? raw.animal_type : "hamster";
+  var difficulty = Object.prototype.hasOwnProperty.call(DIFFICULTY_GROWTH, raw.difficulty)
+    ? raw.difficulty : "normal";
+  var ageNum = Number(raw.age);
+  var age = Number.isFinite(ageNum) ? Math.max(0, Math.floor(ageNum)) : 0;
+  var consecNum = Number(raw.consecutive_count);
+  var consec = Number.isFinite(consecNum) ? Math.max(0, Math.floor(consecNum)) : 0;
+  var lastAction = (raw.last_action === "feed" || raw.last_action === "play" || raw.last_action === "clean")
+    ? raw.last_action : "";
+
+  return {
+    hamster: {
+      name: name,
+      animal_type: animalType,
+      difficulty: difficulty,
+      hunger: _clampStat(raw.hunger, 50),
+      happiness: _clampStat(raw.happiness, 50),
+      cleanliness: _clampStat(raw.cleanliness, 50),
+      age: age,
+      is_alive: raw.is_alive !== false,
+      last_action: lastAction,
+      consecutive_count: consec,
+    },
+    logs: Array.isArray(data.logs) ? data.logs.map(String) : [],
+    inventory: (data.inventory && typeof data.inventory === "object" && !Array.isArray(data.inventory))
+      ? data.inventory : {},
+    user_demo: (data.save_meta && data.save_meta.user_demo) || data.user_demo || {},
+  };
+}
+
+function loadFromLocal(key) {
+  try {
+    var raw = localStorage.getItem(key);
+    if (!raw) return null;
+    var data = JSON.parse(raw);
+    return migrateSaveData(data);
+  } catch (e) {
+    return null;
+  }
+}
+
+function deleteLocalSave(key) {
+  try {
+    if (!key || key.indexOf(LS_PREFIX) !== 0) return "⚠️ 올바른 저장 데이터가 아니에요.";
+    if (!localStorage.getItem(key)) return "⚠️ 해당 저장 데이터가 없어요.";
+    localStorage.removeItem(key);
+    return "🗑️ 저장 데이터를 삭제했어요.";
+  } catch (e) {
+    return "⚠️ 삭제 실패: " + e.message;
+  }
+}

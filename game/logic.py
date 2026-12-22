@@ -22,16 +22,23 @@ def perform_action(hamster: Hamster, action: str) -> tuple[list[str], str | None
     Returns:
         (로그 메시지 리스트, 이벤트 메시지 또는 None)
     """
+    if not hamster.is_alive or action not in ("feed", "play", "clean"):
+        return [], None
+
     logs: list[str] = []
 
     if action == "feed":
-        logs.append(hamster.feed())
+        msg = hamster.feed()
     elif action == "play":
-        logs.append(hamster.play())
-    elif action == "clean":
-        logs.append(hamster.clean())
+        msg = hamster.play()
+    else:
+        msg = hamster.clean()
+    if msg:
+        logs.append(msg)
 
-    logs.append(hamster.tick())
+    tick_msg = hamster.tick()
+    if tick_msg:
+        logs.append(tick_msg)
 
     # 랜덤 이벤트
     event_msg = hamster.generate_event()

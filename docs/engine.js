@@ -1,0 +1,434 @@
+/* engine.js - Standalone Static Web Engine (mirrors game/models.py & game/logic.py) */
+(function (root) {
+  "use strict";
+
+  var STAT_MIN = 0;
+  var STAT_MAX = 100;
+  var ACTION_BOOST = 20;
+  var TICK_DECAY = 7;
+  var MAX_AGE = 100;
+  var INITIAL_STAT = 50;
+
+  var VALID_ANIMALS = ["hamster", "rabbit", "cat", "dog", "human"];
+  var VALID_DIFFICULTIES = ["easy", "normal", "hard"];
+  var VALID_ACTIONS = ["feed", "play", "clean"];
+
+  var ENGINE_GROWTH_DECAY_MULT = {
+    baby: 0.8,
+    child: 1.0,
+    teen: 1.3,
+    adult: 1.6,
+  };
+
+  var ENGINE_DIFFICULTY_GROWTH = {
+    easy: { baby: 10, child: 25, teen: 50 },
+    normal: { baby: 15, child: 40, teen: 80 },
+    hard: { baby: 30, child: 80, teen: 150 },
+  };
+
+  var EVENTS_POSITIVE = [
+    { msg: "🍀 간식을 발견했다!", hunger: 15, happiness: 0, cleanliness: 0 },
+    { msg: "🐾 친구가 놀러왔다!", hunger: 0, happiness: 15, cleanliness: 0 },
+    { msg: "🌧️ 비가 와서 시원하다!", hunger: 0, happiness: 0, cleanliness: 10 },
+    { msg: "☀️ 양지에서 낮잠을 잤다!", hunger: -5, happiness: 10, cleanliness: 0 },
+  ];
+
+  var EVENTS_NEGATIVE = [
+    { msg: "😡 밥을 엎었다!", hunger: -15, happiness: 0, cleanliness: -20 },
+    { msg: "🏃 탈출을 시도했다!", hunger: -10, happiness: -10, cleanliness: -10 },
+    { msg: "🤒 컨디션이 안 좋다...", hunger: -5, happiness: -15, cleanliness: 0 },
+    { msg: "😱 악몽을 꿨다!", hunger: 0, happiness: -20, cleanliness: 0 },
+    { msg: "💩 진흙 놀이를 했다...", hunger: 0, happiness: 10, cleanliness: -25 },
+    { msg: "🍖 먹이를 물고 도망쳤다!", hunger: 10, happiness: 0, cleanliness: -15 },
+  ];
+
+  function clampStat(val) {
+    return Math.max(STAT_MIN, Math.min(STAT_MAX, Math.round(val)));
+  }
+
+  function createPet(name, animalType, difficulty) {
+    return {
+      name: String(name),
+      animal_type: VALID_ANIMALS.indexOf(animalType) >= 0 ? animalType : "hamster",
+      difficulty: VALID_DIFFICULTIES.indexOf(difficulty) >= 0 ? difficulty : "normal",
+      hunger: INITIAL_STAT,
+      happiness: INITIAL_STAT,
+      cleanliness: INITIAL_STAT,
+      age: 0,
+      is_alive: true,
+      last_action: "",
+      consecutive_count: 0,
+    };
+  }
+
+  function petFromDict(data) {
+    if (!data || typeof data !== "object") throw new TypeError("save data must be an object");
+    var name = typeof data.name === "string" ? data.name.trim() : "";
+    if (!name) throw new Error("hamster name must be a non-empty string");
+    var pet = createPet(name, data.animal_type, data.difficulty);
+    pet.hunger = clampStat(Number.isFinite(Number(data.hunger)) ? Number(data.hunger) : INITIAL_STAT);
+    pet.happiness = clampStat(Number.isFinite(Number(data.happiness)) ? Number(data.happiness) : INITIAL_STAT);
+    pet.cleanliness = clampStat(Number.isFinite(Number(data.cleanliness)) ? Number(data.cleanliness) : INITIAL_STAT);
+    pet.age = Number.isFinite(Number(data.age)) ? Math.max(0, Math.floor(Number(data.age))) : 0;
+    pet.is_alive = data.is_alive !== false;
+    pet.last_action = VALID_ACTIONS.indexOf(data.last_action) >= 0 ? data.last_action : "";
+    pet.consecutive_count = Number.isFinite(Number(data.consecutive_count))
+      ? Math.max(0, Math.floor(Number(data.consecutive_count)))
+      : 0;
+    return pet;
+  }
+
+  function getStage(pet) {
+    var th = ENGINE_DIFFICULTY_GROWTH[pet.difficulty] || ENGINE_DIFFICULTY_GROWTH.normal;
+    if (pet.age <= th.baby) return "baby";
+    if (pet.age <= th.child) return "child";
+    if (pet.age <= th.teen) return "teen";
+    return "adult";
+  }
+
+  function getFatigueMultiplier(pet, action) {
+    if (action === pet.last_action) {
+      pet.consecutive_count += 1;
+    } else {
+      pet.consecutive_count = 0;
+    }
+    pet.last_action = action;
+    if (pet.consecutive_count <= 0) return 1.0;
+    if (pet.consecutive_count === 1) return 0.7;
+    return 0.4;
+  }
+
+  function applyCareAction(pet, action) {
+    if (!pet.is_alive || VALID_ACTIONS.indexOf(action) < 0) return "";
+    var mult = getFatigueMultiplier(pet, action);
+    var boost = Math.round(ACTION_BOOST * mult);
+    if (action === "feed") {
+      pet.hunger = Math.min(STAT_MAX, pet.hunger + boost);
+      return mult < 1.0
+        ? pet.name + "에게 밥을 줬어요! 배고픔 +" + boost + " (또 밥이야... 🙄)"
+        : pet.name + "에게 밥을 줬어요! 배고픔 +" + boost;
+    }
+    if (action === "play") {
+      pet.happiness = Math.min(STAT_MAX, pet.happiness + boost);
+      return mult < 1.0
+        ? pet.name + "와(과) 놀아줬어요! 행복 +" + boost + " (같은 놀이는 지루해... 😒)"
+        : pet.name + "와(과) 놀아줬어요! 행복 +" + boost;
+    }
+    pet.cleanliness = Math.min(STAT_MAX, pet.cleanliness + boost);
+    return mult < 1.0
+      ? pet.name + "을(를) 깨끗이 씻겨줬어요! 청결 +" + boost + " (또 씻어?! 😤)"
+      : pet.name + "을(를) 깨끗이 씻겨줬어요! 청결 +" + boost;
+  }
+
+  function tickPet(pet, minutes, rng) {
+    var rand = rng || Math.random;
+    var mins = minutes == null ? 1 : minutes;
+    if (!pet.is_alive || mins <= 0) return "";
+
+    var baseDecay = TICK_DECAY * mins;
+    var stage = getStage(pet);
+    var stageMult = ENGINE_GROWTH_DECAY_MULT[stage] || 1.0;
+
+    var hDecay = Math.round(baseDecay * stageMult * (0.7 + rand() * 0.6));
+    var pDecay = Math.round(baseDecay * stageMult * (0.7 + rand() * 0.6));
+    var cDecay = Math.round(baseDecay * stageMult * (0.7 + rand() * 0.6));
+
+    if (pet.cleanliness <= 30) pDecay = Math.round(pDecay * 1.5);
+    if (pet.happiness <= 30) hDecay = Math.round(hDecay * 1.5);
+    if (pet.hunger <= 30) cDecay = Math.round(cDecay * 1.5);
+
+    pet.hunger = Math.max(STAT_MIN, pet.hunger - hDecay);
+    pet.happiness = Math.max(STAT_MIN, pet.happiness - pDecay);
+    pet.cleanliness = Math.max(STAT_MIN, pet.cleanliness - cDecay);
+    pet.age += mins;
+
+    if (mins === 1) return "시간이 지나 상태가 조금 감소했어요...";
+    return "⏰ " + mins + "분이 지나 상태가 감소했어요...";
+  }
+
+  function generateEvent(pet, rng) {
+    if (!pet.is_alive) return null;
+    var rand = rng || Math.random;
+    var stage = getStage(pet);
+    var chances = {
+      baby: [0.15, 0.15],
+      child: [0.15, 0.25],
+      teen: [0.15, 0.35],
+      adult: [0.15, 0.45],
+    }[stage] || [0.15, 0.25];
+
+    var roll = rand();
+    var ev = null;
+    if (roll < chances[0]) {
+      ev = EVENTS_POSITIVE[Math.floor(rand() * EVENTS_POSITIVE.length)];
+    } else if (roll < chances[0] + chances[1]) {
+      ev = EVENTS_NEGATIVE[Math.floor(rand() * EVENTS_NEGATIVE.length)];
+    } else {
+      return null;
+    }
+
+    pet.hunger = clampStat(pet.hunger + ev.hunger);
+    pet.happiness = clampStat(pet.happiness + ev.happiness);
+    pet.cleanliness = clampStat(pet.cleanliness + ev.cleanliness);
+
+    var changes = [];
+    var fields = [
+      ["배고픔", "hunger"],
+      ["행복", "happiness"],
+      ["청결", "cleanliness"],
+    ];
+    for (var i = 0; i < fields.length; i++) {
+      var val = ev[fields[i][1]];
+      if (val !== 0) {
+        changes.push(fields[i][0] + " " + (val > 0 ? "+" : "") + val);
+      }
+    }
+    return ev.msg + " (" + changes.join(", ") + ")";
+  }
+
+  function checkAlive(pet) {
+    if (
+      pet.hunger <= STAT_MIN ||
+      pet.happiness <= STAT_MIN ||
+      pet.cleanliness <= STAT_MIN ||
+      pet.age >= MAX_AGE
+    ) {
+      pet.is_alive = false;
+    }
+    return pet.is_alive;
+  }
+
+  function getDeathReason(pet) {
+    var reasons = [];
+    if (pet.age >= MAX_AGE) reasons.push("수명");
+    if (pet.hunger <= STAT_MIN) reasons.push("배고픔");
+    if (pet.happiness <= STAT_MIN) reasons.push("외로움");
+    if (pet.cleanliness <= STAT_MIN) reasons.push("불결함");
+    return reasons.length ? reasons.join(", ") : "수명";
+  }
+
+  function getMoodKey(pet) {
+    if (!pet.is_alive) return "dead";
+    var avg = (pet.hunger + pet.happiness + pet.cleanliness) / 3;
+    if (avg >= 70) return "happy";
+    if (avg >= 40) return "normal";
+    return "sad";
+  }
+
+  function performAction(pet, action, rng) {
+    if (!pet.is_alive || VALID_ACTIONS.indexOf(action) < 0) {
+      return { logs: [], eventMsg: null };
+    }
+    var logs = [];
+    var actMsg = applyCareAction(pet, action);
+    if (actMsg) logs.push(actMsg);
+
+    var tickMsg = tickPet(pet, 1, rng);
+    if (tickMsg) logs.push(tickMsg);
+
+    var eventMsg = generateEvent(pet, rng);
+    if (eventMsg) logs.push(eventMsg);
+
+    if (!checkAlive(pet)) {
+      logs.push("😭 " + pet.name + "이(가) " + getDeathReason(pet) + "(으)로 쓰러졌어요... 게임 오버!");
+    }
+    return { logs: logs, eventMsg: eventMsg };
+  }
+
+  function createSession() {
+    return {
+      hamster: null,
+      logs: [],
+      gameStarted: false,
+      lastTickTime: Date.now() / 1000,
+      inventory: {},
+      toast: "",
+      userDemo: {},
+    };
+  }
+
+  function applyAutoDecay(session, nowSec, rng) {
+    var pet = session.hamster;
+    if (!pet || !pet.is_alive) return false;
+    var now = nowSec != null ? nowSec : Date.now() / 1000;
+    var elapsedMinutes = Math.floor((now - session.lastTickTime) / 60);
+    if (elapsedMinutes <= 0) return false;
+
+    var msg = tickPet(pet, elapsedMinutes, rng);
+    if (msg) session.logs.push(msg);
+    if (!checkAlive(pet)) {
+      session.logs.push("😭 " + pet.name + "이(가) " + getDeathReason(pet) + "(으)로 쓰러졌어요... 게임 오버!");
+    }
+    session.lastTickTime += elapsedMinutes * 60;
+    return true;
+  }
+
+  function buildGameState(session) {
+    if (!session.gameStarted || !session.hamster) {
+      var startState = { screen: "start" };
+      if (session.toast) {
+        startState.toast = session.toast;
+        session.toast = "";
+      }
+      return startState;
+    }
+
+    if (session.hamster.is_alive) {
+      applyAutoDecay(session);
+    }
+
+    var pet = session.hamster;
+    var state = {
+      hamster: Object.assign({}, pet),
+      mood: getMoodKey(pet),
+      logs: session.logs.slice(),
+      inventory: Object.assign({}, session.inventory),
+      save_meta: { user_demo: Object.assign({}, session.userDemo) },
+    };
+
+    if (session.toast) {
+      state.toast = session.toast;
+      session.toast = "";
+    }
+
+    if (!pet.is_alive) {
+      state.screen = "gameover";
+      state.death_reason = getDeathReason(pet);
+    } else {
+      state.screen = "play";
+    }
+    return state;
+  }
+
+  function handleSessionAction(session, payload, rng) {
+    var action = payload && payload.action;
+    if (action === "start") {
+      var name = String(payload.name || "").trim();
+      if (!name) return false;
+      session.hamster = createPet(name, payload.animal_type || "hamster", payload.difficulty || "normal");
+      session.gameStarted = true;
+      session.lastTickTime = Date.now() / 1000;
+      session.logs = ["🎉 " + name + "이(가) 태어났어요! 잘 돌봐주세요!"];
+      session.userDemo = { age_range: payload.age_range || "", gender: payload.gender || "" };
+      return true;
+    }
+    if (action === "restore") {
+      var data = payload.save_data || {};
+      try {
+        var restored = petFromDict(data.hamster);
+        session.hamster = restored;
+        session.logs = Array.isArray(data.logs) ? data.logs.slice() : [];
+        session.lastTickTime = Date.now() / 1000;
+        session.inventory = data.inventory || {};
+        session.userDemo = data.user_demo || {};
+        session.gameStarted = true;
+        session.logs.push("📂 저장된 게임을 불러왔어요! (" + restored.name + ")");
+        return true;
+      } catch (e) {
+        session.toast = "⚠️ 저장 데이터를 불러올 수 없어요.";
+        return true;
+      }
+    }
+    if (VALID_ACTIONS.indexOf(action) >= 0) {
+      if (session.hamster && session.hamster.is_alive) {
+        var res = performAction(session.hamster, action, rng);
+        session.logs = session.logs.concat(res.logs);
+        if (res.eventMsg) session.toast = res.eventMsg;
+        return true;
+      }
+      return false;
+    }
+    if (action === "contact") {
+      try {
+        if (typeof localStorage !== "undefined") {
+          var list = JSON.parse(localStorage.getItem("petgame_inquiries") || "[]");
+          if (!Array.isArray(list)) list = [];
+          list.push({
+            type: payload.contact_type || "",
+            email: payload.email || "",
+            message: payload.message || "",
+            created_at: Date.now() / 1000,
+          });
+          localStorage.setItem("petgame_inquiries", JSON.stringify(list));
+        }
+      } catch (e) {
+        /* ignore storage errors in private mode */
+      }
+      session.toast = "📨 문의가 접수되었어요! 감사합니다.";
+      return true;
+    }
+    if (action === "restart") {
+      session.hamster = null;
+      session.logs = [];
+      session.gameStarted = false;
+      session.lastTickTime = Date.now() / 1000;
+      session.inventory = {};
+      session.toast = "";
+      session.userDemo = {};
+      return true;
+    }
+    return false;
+  }
+
+  var api = {
+    STAT_MIN: STAT_MIN,
+    STAT_MAX: STAT_MAX,
+    ACTION_BOOST: ACTION_BOOST,
+    TICK_DECAY: TICK_DECAY,
+    MAX_AGE: MAX_AGE,
+    INITIAL_STAT: INITIAL_STAT,
+    createPet: createPet,
+    petFromDict: petFromDict,
+    getStage: getStage,
+    applyCareAction: applyCareAction,
+    tickPet: tickPet,
+    generateEvent: generateEvent,
+    checkAlive: checkAlive,
+    getDeathReason: getDeathReason,
+    getMoodKey: getMoodKey,
+    performAction: performAction,
+    createSession: createSession,
+    applyAutoDecay: applyAutoDecay,
+    buildGameState: buildGameState,
+    handleSessionAction: handleSessionAction,
+  };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = api;
+  }
+
+  /* Browser standalone bootstrap */
+  if (typeof window !== "undefined" && typeof document !== "undefined") {
+    root.RaisingPetEngine = api;
+    var session = createSession();
+
+    function renderCurrent() {
+      if (typeof onRender === "function") {
+        onRender({ data: { args: { game_state: buildGameState(session) } } });
+      }
+    }
+
+    root.stSetHeight = function () {};
+    root.sendAction = function (action, extra) {
+      var payload = Object.assign({ action: action, ts: Date.now() }, extra || {});
+      if (handleSessionAction(session, payload)) {
+        renderCurrent();
+      }
+    };
+
+    /* Check real-time 1-minute auto-decay every 10s */
+    root._engineAutoDecayTimer = setInterval(function () {
+      if (session.gameStarted && session.hamster && session.hamster.is_alive) {
+        if (applyAutoDecay(session)) {
+          renderCurrent();
+        }
+      }
+    }, 10000);
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", renderCurrent);
+    } else {
+      renderCurrent();
+    }
+  }
+})(typeof window !== "undefined" ? window : globalThis);

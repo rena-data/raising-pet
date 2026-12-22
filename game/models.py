@@ -215,9 +215,12 @@ class Hamster:
 
     def check_alive(self) -> bool:
         """상태 0 이하 또는 수명 초과 시 DEAD 전이"""
-        if self.hunger <= STAT_MIN or self.happiness <= STAT_MIN or self.cleanliness <= STAT_MIN:
-            self.state = HamsterState.DEAD
-        elif self.age >= MAX_AGE:
+        if (
+            self.hunger <= STAT_MIN
+            or self.happiness <= STAT_MIN
+            or self.cleanliness <= STAT_MIN
+            or self.age >= MAX_AGE
+        ):
             self.state = HamsterState.DEAD
         return self.is_alive
 
@@ -225,6 +228,9 @@ class Hamster:
 
     def generate_event(self) -> str | None:
         """랜덤 이벤트 생성. 성장 단계에 따라 부정 이벤트 확률 증가."""
+        if not self.is_alive:
+            return None
+
         stage = self._get_growth_stage()
         pos_chance, neg_chance = {
             "baby": (0.15, 0.15),
@@ -313,12 +319,18 @@ class Hamster:
 
     @classmethod
     def from_dict(cls, data: dict) -> "Hamster":
-        hamster = cls(data["name"], data.get("animal_type", "hamster"), data.get("difficulty", "normal"))
-        hamster.hunger = data["hunger"]
-        hamster.happiness = data["happiness"]
-        hamster.cleanliness = data["cleanliness"]
-        hamster.age = data["age"]
-        hamster.is_alive = data["is_alive"]
-        hamster.last_action = data.get("last_action", "")
-        hamster.consecutive_count = data.get("consecutive_count", 0)
+        if not isinstance(data, dict):
+            raise TypeError("save data must be a dict")
+        name = data["name"]
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("hamster name must be a non-empty string")
+        hamster = cls(name, data.get("animal_type", "hamster"), data.get("difficulty", "normal"))
+        hamster.hunger = max(STAT_MIN, min(STAT_MAX, round(float(data["hunger"]))))
+        hamster.happiness = max(STAT_MIN, min(STAT_MAX, round(float(data["happiness"]))))
+        hamster.cleanliness = max(STAT_MIN, min(STAT_MAX, round(float(data["cleanliness"]))))
+        hamster.age = max(0, int(data["age"]))
+        hamster.is_alive = bool(data.get("is_alive", True))
+        last_action = data.get("last_action", "")
+        hamster.last_action = last_action if last_action in ("", "feed", "play", "clean") else ""
+        hamster.consecutive_count = max(0, int(data.get("consecutive_count", 0)))
         return hamster

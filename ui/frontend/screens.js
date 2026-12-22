@@ -209,17 +209,18 @@ function renderMemorialCard(h, deathReason, logs) {
   const now = new Date();
   const dateStr = now.getFullYear() + "." + String(now.getMonth()+1).padStart(2,"0") + "." + String(now.getDate()).padStart(2,"0");
 
+  const safeAge = Number(h.age) || 0;
   return `
-  <div class="memorial-card" id="memorialCard" data-age="${h.age}" data-title="${escHtml(title)}">
+  <div class="memorial-card" id="memorialCard" data-age="${safeAge}" data-title="${escHtml(title)}">
     <div class="memorial-stars">${generateStars(25)}</div>
     <div class="memorial-header">In Loving Memory</div>
-    <div class="memorial-svg">${buildAnimalSVG(animal, "dead", h.age)}</div>
+    <div class="memorial-svg">${buildAnimalSVG(animal, "dead", safeAge)}</div>
     <div class="memorial-name">${emoji} ${escHtml(h.name)}</div>
-    <div class="memorial-species">${animalName} · ${stageLabel}</div>
-    <div class="memorial-title">${title}</div>
+    <div class="memorial-species">${escHtml(animalName)} · ${escHtml(stageLabel)}</div>
+    <div class="memorial-title">${escHtml(title)}</div>
     <div class="memorial-divider"></div>
     <div class="memorial-cause">${escHtml(deathReason)}(으)로 떠남</div>
-    <div class="memorial-age">${h.age}턴의 짧은 생을 마감하다</div>
+    <div class="memorial-age">${safeAge}턴의 짧은 생을 마감하다</div>
     <div class="memorial-stats">
       <div class="memorial-stat"><div class="memorial-stat-val">${acts.feed}</div><div class="memorial-stat-label">밥 준 횟수</div></div>
       <div class="memorial-stat"><div class="memorial-stat-val">${acts.play}</div><div class="memorial-stat-label">놀아준 횟수</div></div>
@@ -265,32 +266,34 @@ function _getShareData() {
   return { name, title, cause, ageText, ageNum, feedN, playN, cleanN, shareUrl, snsText, blogText };
 }
 
+function _copyTextSafe(text, okMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text)
+      .then(() => showToast(okMsg))
+      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    return;
+  }
+  showToast("⚠️ 이 브라우저에서는 클립보드 복사를 지원하지 않아요");
+}
+
 function shareMemorial(type) {
   const d = _getShareData();
   if (!d) return;
 
   if (type === "twitter") {
-    window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(d.snsText), "_blank");
+    window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(d.snsText), "_blank", "noopener,noreferrer");
   } else if (type === "facebook") {
-    window.open("https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(d.shareUrl) + "&quote=" + encodeURIComponent(d.snsText), "_blank");
+    window.open("https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(d.shareUrl) + "&quote=" + encodeURIComponent(d.snsText), "_blank", "noopener,noreferrer");
   } else if (type === "kakao") {
-    navigator.clipboard.writeText(d.snsText + "\n\n" + d.shareUrl)
-      .then(() => showToast("💬 텍스트를 복사했어요! 카카오톡에 붙여넣기 해주세요"))
-      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    _copyTextSafe(d.snsText + "\n\n" + d.shareUrl, "💬 텍스트를 복사했어요! 카카오톡에 붙여넣기 해주세요");
   } else if (type === "instagram") {
-    navigator.clipboard.writeText(d.snsText)
-      .then(() => showToast("📷 텍스트를 복사했어요! 인스타그램 스토리에 붙여넣기 해주세요"))
-      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    _copyTextSafe(d.snsText, "📷 텍스트를 복사했어요! 인스타그램 스토리에 붙여넣기 해주세요");
   } else if (type === "blog") {
-    window.open("https://share.naver.com/web/shareView?url=" + encodeURIComponent(d.shareUrl) + "&title=" + encodeURIComponent(d.blogText), "_blank");
+    window.open("https://share.naver.com/web/shareView?url=" + encodeURIComponent(d.shareUrl) + "&title=" + encodeURIComponent(d.blogText), "_blank", "noopener,noreferrer");
   } else if (type === "text") {
-    navigator.clipboard.writeText(d.snsText)
-      .then(() => showToast("📋 클립보드에 복사했어요!"))
-      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    _copyTextSafe(d.snsText, "📋 클립보드에 복사했어요!");
   } else if (type === "url") {
-    navigator.clipboard.writeText(d.shareUrl + "\n\n" + d.snsText)
-      .then(() => showToast("🔗 링크와 텍스트를 복사했어요!"))
-      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    _copyTextSafe(d.shareUrl + "\n\n" + d.snsText, "🔗 링크와 텍스트를 복사했어요!");
   }
 }
 

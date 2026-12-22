@@ -1,0 +1,467 @@
+/* screens.js - 화면 렌더러 */
+
+/*
+ * Dependencies (available globally from constants.js and animals.js):
+ *   escHtml, showToast, dangerClass,
+ *   ANIMAL_EMOJIS, ANIMAL_NAMES, ANIMAL_DESCS,
+ *   buildAnimalSVG, getGrowthStage, getGrowthThresholds
+ */
+
+/* ══════════════════════════════════════════════════════
+   시작 화면
+   ══════════════════════════════════════════════════════ */
+function renderStartScreen() {
+  window._selectedAnimal = "hamster";
+  window._selectedDifficulty = "normal";
+  var saveCount = listLocalSaves().length;
+  var continueLabel = saveCount > 0 ? "📂 이어하기 (" + saveCount + ")" : "📂 이어하기";
+
+  /* floating paw particles */
+  var paws = "";
+  for (var i = 0; i < 14; i++) {
+    var lx = (Math.random() * 100).toFixed(0);
+    var dl = (Math.random() * 10).toFixed(1);
+    var dr = (7 + Math.random() * 8).toFixed(1);
+    var sz = (0.65 + Math.random() * 0.55).toFixed(2);
+    paws += '<div class="fp-item" style="left:' + lx + "%;animation-delay:" + dl + "s;animation-duration:" + dr + "s;font-size:" + sz + 'rem">🐾</div>';
+  }
+
+  /* animal cards */
+  var animals = [
+    {k:"hamster", e:"🐹", n:"햄스터"},
+    {k:"rabbit",  e:"🐰", n:"토끼"},
+    {k:"cat",     e:"🐱", n:"고양이"},
+    {k:"dog",     e:"🐶", n:"강아지"},
+    {k:"human",   e:"👦", n:"아이"}
+  ];
+  var acHtml = animals.map(function(a) {
+    var cls = a.k === "hamster" ? " selected" : "";
+    return '<div class="animal-card' + cls + '" data-animal="' + a.k + '" onclick="selectAnimal(\'' + a.k + '\')">'
+      + '<div class="animal-card-emoji">' + a.e + '</div>'
+      + '<div class="animal-card-name">' + a.n + '</div></div>';
+  }).join("");
+
+  return '<div class="game-container start-screen fancy-start">'
+    + '<div class="fp-wrap">' + paws + '</div>'
+    /* hero */
+    + '<div class="hero-section">'
+    +   '<div class="start-icon" id="startIcon">🐾</div>'
+    +   '<div class="hero-title"><span class="hero-emoji">🎮</span> 동물 키우기</div>'
+    +   '<div class="hero-sub">나만의 작은 친구를 선택하고, 이름을 지어주세요!</div>'
+    + '</div>'
+    /* animal card */
+    + '<div class="fc">'
+    +   '<div class="fc-label">🐾 동물 선택</div>'
+    +   '<div class="animal-card-row">' + acHtml + '</div>'
+    +   '<div class="animal-desc" id="animalDesc">' + ANIMAL_DESCS.hamster + '</div>'
+    +   '<div class="animal-preview" id="animalPreview">' + buildAnimalSVG("hamster","happy") + '</div>'
+    + '</div>'
+    /* name */
+    + '<div class="fc">'
+    +   '<div class="fc-label">✏️ 이름</div>'
+    +   '<input class="fancy-input" id="nameInput" type="text" placeholder="이름을 입력하세요..." maxlength="20" autofocus />'
+    + '</div>'
+    /* difficulty */
+    + '<div class="fc">'
+    +   '<div class="fc-label">⚔️ 난이도</div>'
+    +   '<div class="diff-card-row">'
+    +     '<div class="diff-card" data-diff="easy" onclick="selectDifficulty(\'easy\')">'
+    +       '<div class="diff-card-emoji">🌻</div><div class="diff-card-name">쉬움</div><div class="diff-card-sub">빠른 성장</div></div>'
+    +     '<div class="diff-card selected" data-diff="normal" onclick="selectDifficulty(\'normal\')">'
+    +       '<div class="diff-card-emoji">🔥</div><div class="diff-card-name">보통</div><div class="diff-card-sub">균형 잡힌 성장</div></div>'
+    +     '<div class="diff-card" data-diff="hard" onclick="selectDifficulty(\'hard\')">'
+    +       '<div class="diff-card-emoji">💀</div><div class="diff-card-name">어려움</div><div class="diff-card-sub">킹받는 성장</div></div>'
+    +   '</div>'
+    + '</div>'
+    /* demographics */
+    + '<div class="fc fc-subtle">'
+    +   '<div class="fc-label">📊 프로필 (선택)</div>'
+    +   '<div class="demo-row">'
+    +     '<select class="fancy-select" id="ageSelect">'
+    +       '<option value="">연령대</option>'
+    +       '<option value="~10">10대 이하</option><option value="10s">10대</option>'
+    +       '<option value="20s">20대</option><option value="30s">30대</option>'
+    +       '<option value="40s">40대</option><option value="50+">50대 이상</option>'
+    +     '</select>'
+    +     '<select class="fancy-select" id="genderSelect">'
+    +       '<option value="">성별</option>'
+    +       '<option value="male">남성</option><option value="female">여성</option><option value="other">기타</option>'
+    +     '</select>'
+    +   '</div>'
+    + '</div>'
+    /* buttons */
+    + '<div class="start-actions">'
+    +   '<button class="sa-primary" onclick="onStartGame()">🎮 게임 시작!</button>'
+    +   '<button class="sa-secondary" onclick="showSaveListModal(\'load_start\')">' + continueLabel + '</button>'
+    + '</div>'
+    + '<div id="startWarning"></div>'
+    + '<div class="footer-links">'
+    +   '<a href="javascript:void(0)" onclick="showPrivacyModal()">🔒 개인정보처리방침</a>'
+    +   '<span class="footer-dot">·</span>'
+    +   '<a href="javascript:void(0)" onclick="showContactModal()">📨 문의하기</a>'
+    + '</div>'
+    + '</div>';
+}
+
+/* ══════════════════════════════════════════════════════
+   게임 화면
+   ══════════════════════════════════════════════════════ */
+function renderGameScreen(s) {
+  const h = s.hamster;
+  const animal = h.animal_type || "hamster";
+  window._currentAnimal = animal;
+  const mood = s.mood;
+  const emoji = ANIMAL_EMOJIS[animal] || "🐹";
+  const moodEmoji = {happy:"😊",normal:"😐",sad:"😢",dead:"💀"}[mood] || "😐";
+  const dH = dangerClass(h.hunger), dP = dangerClass(h.happiness), dC = dangerClass(h.cleanliness);
+  const hasDanger = (h.hunger <= 15 || h.happiness <= 15 || h.cleanliness <= 15);
+  const containerCls = "game-container" + (hasDanger ? " danger-screen" : "");
+
+  return `
+  <div class="${containerCls}" id="game-screen">
+    <div class="top-nav"><button class="home-btn" onclick="onGoHome()">🏠 홈으로</button></div>
+    <div class="section-header">📊 상태</div>
+    <div class="section-body">
+      <div class="status-row">
+        <div class="status-item"><div class="status-label ${dH ? 'critical' : ''}">🍖 배고픔</div><div class="status-bar-bg ${dH}" id="bar-hunger"><div class="status-bar-fill hunger" style="width:${h.hunger}%"></div></div><div class="status-value ${dH}" id="val-hunger">${h.hunger}/100</div></div>
+        <div class="status-item"><div class="status-label ${dP ? 'critical' : ''}">🎾 행복</div><div class="status-bar-bg ${dP}" id="bar-happy"><div class="status-bar-fill happy" style="width:${h.happiness}%"></div></div><div class="status-value ${dP}" id="val-happy">${h.happiness}/100</div></div>
+        <div class="status-item"><div class="status-label ${dC ? 'critical' : ''}">🛁 청결</div><div class="status-bar-bg ${dC}" id="bar-clean"><div class="status-bar-fill clean" style="width:${h.cleanliness}%"></div></div><div class="status-value ${dC}" id="val-clean">${h.cleanliness}/100</div></div>
+      </div>
+    </div>
+    <div class="cage-wrapper-outer">
+      <div class="cage-wrapper">
+        <div class="cage-header"><span class="cage-name">${emoji} ${escHtml(h.name)}</span><span class="cage-meta">${getGrowthThresholds()[getGrowthStage(h.age)].emoji} ${getGrowthThresholds()[getGrowthStage(h.age)].label} &nbsp;|&nbsp; ${h.age}턴 &nbsp;|&nbsp; ${moodEmoji}</span></div>
+        <div class="cage-svg-area">${buildAnimalSVG(animal, mood, h.age)}</div>
+      </div>
+    </div>
+    <div class="section-header">🎮 행동</div>
+    <div class="section-body">
+      <div class="btn-row">
+        <button class="action-btn feed" onclick="onActionClick('feed')">🍖 밥 주기</button>
+        <button class="action-btn play" onclick="onActionClick('play')">🎾 놀아주기</button>
+        <button class="action-btn clean" onclick="onActionClick('clean')">🛁 목욕하기</button>
+      </div>
+      <div class="util-row">
+        <button class="util-btn" onclick="onSaveGame()">💾 저장하기</button>
+        <button class="util-btn" onclick="showSaveListModal('load')">📂 불러오기</button>
+      </div>
+    </div>
+    <div class="section-header">📋 최근 활동 로그</div>
+    <div class="section-body">${renderLogList(s.logs)}</div>
+  </div>`;
+}
+
+/* ══════════════════════════════════════════════════════
+   킹받는 명언 & 추모 카드
+   ══════════════════════════════════════════════════════ */
+const RAGE_QUOTES = [
+  { text: "하나를 살리면 둘이 죽는 게임", sub: "— 이 게임을 만든 사람도 클리어 못 합니다" },
+  { text: "100%는 도시전설입니다", sub: "— 누군가 봤다는 소문만 있을 뿐" },
+  { text: "밥을 주면 더러워지고, 씻기면 배고파지는 세상", sub: "— 인생도 비슷하지 않나요?" },
+  { text: "당신의 잘못이 아닙니다. 원래 죽게 되어 있어요.", sub: "— 그래도 한 판 더?" },
+  { text: "다마고치도 이렇게까지 빡세진 않았는데...", sub: "— 90년대생 증언" },
+  { text: "스탯 3개가 동시에 웃는 날은 없다", sub: "— 동물 키우기 제1법칙" },
+  { text: "씻기는 동안 굶어 죽고, 밥 주는 동안 더러워 죽고", sub: "— 이게 게임이냐 인생이냐" },
+  { text: "분명 방금 밥 줬는데 왜 또 배고프다는 거야", sub: "— 모든 집사의 외침" },
+  { text: "행복은 올라가지 않고 배고픔은 기다려주지 않는다", sub: "— 스탯 관리론 개론" },
+  { text: "다시 시작 버튼을 누른 당신, 이미 중독입니다", sub: "— 진심으로 환영합니다" },
+  { text: "당신이 자는 동안에도 스탯은 내려가고 있었습니다", sub: "— 사실 이건 공포 게임" },
+  { text: "열심히 키워도 결국 이 화면을 보게 됩니다", sub: "— 스포일러: 모두가 여기 옵니다" },
+  { text: "눈 깜짝할 사이에 3개 다 빨간색", sub: "— 이 게임의 일상" },
+  { text: "'한 턴만 더'가 지금 몇 번째인지 세어보세요", sub: "— 시간은 금입니다 (진짜로)" },
+  { text: "결국 가장 오래 버티는 사람이 이기는 겁니다", sub: "— 근데 이기는 사람은 없음" },
+];
+
+function getRandomQuote() {
+  return RAGE_QUOTES[Math.floor(Math.random() * RAGE_QUOTES.length)];
+}
+
+function countActions(logs) {
+  let feed = 0, play = 0, clean = 0;
+  (logs || []).forEach(l => {
+    if (l.includes("밥을 줬")) feed++;
+    else if (l.includes("놀아줬")) play++;
+    else if (l.includes("씻겨줬")) clean++;
+  });
+  return { feed, play, clean };
+}
+
+function generateStars(count) {
+  let html = '';
+  for (let i = 0; i < count; i++) {
+    const x = Math.random() * 100;
+    const y = Math.random() * 100;
+    const d = (Math.random() * 4).toFixed(1);
+    const sz = 1 + Math.random() * 2;
+    html += `<div class="memorial-star" style="left:${x}%;top:${y}%;width:${sz}px;height:${sz}px;animation-delay:${d}s"></div>`;
+  }
+  return html;
+}
+
+function renderMemorialCard(h, deathReason, logs) {
+  const animal = h.animal_type || "hamster";
+  const emoji = ANIMAL_EMOJIS[animal] || "🐹";
+  const animalName = ANIMAL_NAMES[animal] || "햄스터";
+  const stage = getGrowthStage(h.age);
+  const stageLabel = getGrowthThresholds()[stage].label;
+  const title = getTitle(h.age);
+  const acts = countActions(logs);
+  const now = new Date();
+  const dateStr = now.getFullYear() + "." + String(now.getMonth()+1).padStart(2,"0") + "." + String(now.getDate()).padStart(2,"0");
+
+  const safeAge = Number(h.age) || 0;
+  return `
+  <div class="memorial-card" id="memorialCard" data-age="${safeAge}" data-title="${escHtml(title)}">
+    <div class="memorial-stars">${generateStars(25)}</div>
+    <div class="memorial-header">In Loving Memory</div>
+    <div class="memorial-svg">${buildAnimalSVG(animal, "dead", safeAge)}</div>
+    <div class="memorial-name">${emoji} ${escHtml(h.name)}</div>
+    <div class="memorial-species">${escHtml(animalName)} · ${escHtml(stageLabel)}</div>
+    <div class="memorial-title">${escHtml(title)}</div>
+    <div class="memorial-divider"></div>
+    <div class="memorial-cause">${escHtml(deathReason)}(으)로 떠남</div>
+    <div class="memorial-age">${safeAge}턴의 짧은 생을 마감하다</div>
+    <div class="memorial-stats">
+      <div class="memorial-stat"><div class="memorial-stat-val">${acts.feed}</div><div class="memorial-stat-label">밥 준 횟수</div></div>
+      <div class="memorial-stat"><div class="memorial-stat-val">${acts.play}</div><div class="memorial-stat-label">놀아준 횟수</div></div>
+      <div class="memorial-stat"><div class="memorial-stat-val">${acts.clean}</div><div class="memorial-stat-label">씻긴 횟수</div></div>
+    </div>
+    <div class="memorial-divider"></div>
+    <div class="memorial-date">${dateStr}</div>
+    <div class="share-section">
+      <div class="share-label">공유하기</div>
+      <div class="share-row">
+        <button class="share-icon s-x" onclick="shareMemorial('twitter')" title="X (twitter)"><span>𝕏</span></button>
+        <button class="share-icon s-fb" onclick="shareMemorial('facebook')" title="Facebook"><span>f</span></button>
+        <button class="share-icon s-kakao" onclick="shareMemorial('kakao')" title="카카오톡 (텍스트 복사)"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 3C6.48 3 2 6.54 2 10.86c0 2.8 1.86 5.27 4.66 6.67l-.9 3.33c-.08.28.24.52.48.36l3.9-2.57c.6.09 1.22.14 1.86.14 5.52 0 10-3.54 10-7.93S17.52 3 12 3z"/></svg></button>
+        <button class="share-icon s-insta" onclick="shareMemorial('instagram')" title="Instagram (텍스트 복사)"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M7.5 2h9A5.5 5.5 0 0 1 22 7.5v9a5.5 5.5 0 0 1-5.5 5.5h-9A5.5 5.5 0 0 1 2 16.5v-9A5.5 5.5 0 0 1 7.5 2zm0 2A3.5 3.5 0 0 0 4 7.5v9A3.5 3.5 0 0 0 7.5 20h9a3.5 3.5 0 0 0 3.5-3.5v-9A3.5 3.5 0 0 0 16.5 4h-9zM12 7.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm4.75-2.75a.88.88 0 1 1 0 1.75.88.88 0 0 1 0-1.75z"/></svg></button>
+        <button class="share-icon s-blog" onclick="shareMemorial('blog')" title="네이버 블로그"><span>N</span></button>
+      </div>
+      <div class="share-row-sub">
+        <button class="share-btn-text s-copy" onclick="shareMemorial('url')">🔗 링크 복사</button>
+        <button class="share-btn-text s-copy" onclick="shareMemorial('text')">📋 텍스트 복사</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function _getShareData() {
+  const card = document.getElementById("memorialCard");
+  if (!card) return null;
+  const name = card.querySelector(".memorial-name")?.textContent || "";
+  const cause = card.querySelector(".memorial-cause")?.textContent || "";
+  const ageText = card.querySelector(".memorial-age")?.textContent || "";
+  const title = card.dataset.title || "";
+  const ageNum = card.dataset.age || "0";
+  const stats = card.querySelectorAll(".memorial-stat-val");
+  const feedN = stats[0]?.textContent || "0";
+  const playN = stats[1]?.textContent || "0";
+  const cleanN = stats[2]?.textContent || "0";
+  const shareUrl = window.location.href;
+
+  const snsText = `🪦 ${name}\n칭호: ${title}\n${cause}\n${ageText}\n\n🍖${feedN} 🎾${playN} 🛁${cleanN}\n\n나는 ${ageNum}턴 버텼다. 너는 몇 턴?\n\n#킹받는펫키우기 #동물키우기챌린지`;
+
+  const blogText = `🪦 추모합니다 — ${name}\n\n칭호: ${title}\n${cause}\n${ageText}\n\n🍖 밥 ${feedN}회 | 🎾 놀기 ${playN}회 | 🛁 씻기기 ${cleanN}회\n\n이 킹받는 게임에서 나는 ${ageNum}턴을 버텼습니다.\n몇 턴까지 살릴 수 있을까요? 도전해보세요!\n\n#킹받는펫키우기 #동물키우기챌린지 #다마고치`;
+
+  return { name, title, cause, ageText, ageNum, feedN, playN, cleanN, shareUrl, snsText, blogText };
+}
+
+function _copyTextSafe(text, okMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text)
+      .then(() => showToast(okMsg))
+      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    return;
+  }
+  showToast("⚠️ 이 브라우저에서는 클립보드 복사를 지원하지 않아요");
+}
+
+function shareMemorial(type) {
+  const d = _getShareData();
+  if (!d) return;
+
+  if (type === "twitter") {
+    window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(d.snsText), "_blank", "noopener,noreferrer");
+  } else if (type === "facebook") {
+    window.open("https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(d.shareUrl) + "&quote=" + encodeURIComponent(d.snsText), "_blank", "noopener,noreferrer");
+  } else if (type === "kakao") {
+    _copyTextSafe(d.snsText + "\n\n" + d.shareUrl, "💬 텍스트를 복사했어요! 카카오톡에 붙여넣기 해주세요");
+  } else if (type === "instagram") {
+    _copyTextSafe(d.snsText, "📷 텍스트를 복사했어요! 인스타그램 스토리에 붙여넣기 해주세요");
+  } else if (type === "blog") {
+    window.open("https://share.naver.com/web/shareView?url=" + encodeURIComponent(d.shareUrl) + "&title=" + encodeURIComponent(d.blogText), "_blank", "noopener,noreferrer");
+  } else if (type === "text") {
+    _copyTextSafe(d.snsText, "📋 클립보드에 복사했어요!");
+  } else if (type === "url") {
+    _copyTextSafe(d.shareUrl + "\n\n" + d.snsText, "🔗 링크와 텍스트를 복사했어요!");
+  }
+}
+
+/* ══════════════════════════════════════════════════════
+   게임 오버 화면
+   ══════════════════════════════════════════════════════ */
+function renderGameOverScreen(s) {
+  const h = s.hamster;
+  const animal = h.animal_type || "hamster";
+  const quote = getRandomQuote();
+  return `
+  <div class="game-container gameover-screen">
+    ${renderMemorialCard(h, s.death_reason, s.logs)}
+    <div class="rage-quote-box">
+      <div class="rage-quote-text">${escHtml(quote.text)}</div>
+      <div class="rage-quote-sub">${escHtml(quote.sub)}</div>
+    </div>
+    <button class="restart-btn" onclick="sendAction('restart')">🔄 그래도 다시 하기</button>
+    <div style="margin-top:16px"><div class="section-header">📋 최근 활동 로그</div><div class="section-body">${renderLogList(s.logs)}</div></div>
+  </div>`;
+}
+
+/* ══════════════════════════════════════════════════════
+   로그 목록
+   ══════════════════════════════════════════════════════ */
+function renderLogList(logs) {
+  if (!logs || !logs.length) return '<div class="log-empty">아직 활동 기록이 없어요. 버튼을 눌러 돌봐주세요!</div>';
+  return '<div class="log-list">' + logs.slice(-20).reverse().map(l => `<div class="log-entry">- ${escHtml(l)}</div>`).join("") + '</div>';
+}
+
+/* ══════════════════════════════════════════════════════
+   프리뷰 & 난이도 변경
+   ══════════════════════════════════════════════════════ */
+function updatePreview() {
+  var a = window._selectedAnimal || "hamster";
+  var prev = document.getElementById("animalPreview");
+  var desc = document.getElementById("animalDesc");
+  var icon = document.getElementById("startIcon");
+  if (!prev) return;
+  prev.style.opacity = "0";
+  prev.style.transform = "scale(0.95)";
+  setTimeout(function() {
+    if (icon) icon.textContent = ANIMAL_EMOJIS[a] || "🐾";
+    if (desc) desc.textContent = ANIMAL_DESCS[a] || "";
+    prev.innerHTML = buildAnimalSVG(a, "happy");
+    prev.style.opacity = "1";
+    prev.style.transform = "scale(1)";
+  }, 200);
+}
+
+/* ══════════════════════════════════════════════════════
+   문의하기 모달
+   ══════════════════════════════════════════════════════ */
+function renderContactModal() {
+  return `
+  <div class="privacy-backdrop" id="contactModal" onclick="if(event.target===this)closeContactModal()">
+    <div class="privacy-box contact-box">
+      <div class="privacy-header contact-header">
+        <span>📨 문의하기</span>
+        <button class="privacy-close" onclick="closeContactModal()">&times;</button>
+      </div>
+      <div class="privacy-body contact-body">
+        <p>개인정보 열람·정정·삭제 요청 또는 서비스 관련 문의를 남겨주세요.</p>
+        <div class="contact-field">
+          <label class="contact-label">문의 유형</label>
+          <select class="fancy-select contact-select" id="contactType">
+            <option value="일반 문의">💬 일반 문의</option>
+            <option value="개인정보 요청">🔒 개인정보 열람/삭제 요청</option>
+            <option value="버그 신고">🐛 버그 신고</option>
+            <option value="개선 제안">💡 개선 제안</option>
+          </select>
+        </div>
+        <div class="contact-field">
+          <label class="contact-label">이메일 (선택)</label>
+          <div class="email-combo">
+            <input class="fancy-input email-id" id="contactEmailId" type="text" placeholder="아이디" />
+            <span class="email-at">@</span>
+            <select class="fancy-select email-domain" id="contactEmailDomain" onchange="onEmailDomainChange()">
+              <option value="naver.com">naver.com</option>
+              <option value="gmail.com">gmail.com</option>
+              <option value="daum.net">daum.net</option>
+              <option value="kakao.com">kakao.com</option>
+              <option value="hanmail.net">hanmail.net</option>
+              <option value="nate.com">nate.com</option>
+              <option value="">직접 입력</option>
+            </select>
+            <input class="fancy-input email-domain-custom" id="contactEmailCustom" type="text" placeholder="도메인 입력" style="display:none" />
+            <button type="button" class="email-domain-reset" id="emailDomainReset" onclick="resetEmailDomain()" style="display:none">\u2715</button>
+          </div>
+        </div>
+        <div class="contact-field">
+          <label class="contact-label">문의 내용 <span style="color:#E94560">*</span></label>
+          <textarea class="contact-textarea" id="contactMsg" rows="5" placeholder="문의 내용을 입력해주세요..."></textarea>
+        </div>
+        <button class="contact-submit" onclick="submitContact()">📤 문의 보내기</button>
+        <div id="contactResult"></div>
+        <div class="contact-note">ℹ️ 문의 내용은 운영팀에 전달되며, 이메일을 남기시면 회신드려요.</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ══════════════════════════════════════════════════════
+   개인정보처리방침 모달
+   ══════════════════════════════════════════════════════ */
+function renderPrivacyModal() {
+  return `
+  <div class="privacy-backdrop" id="privacyModal" onclick="if(event.target===this)closePrivacyModal()">
+    <div class="privacy-box">
+      <div class="privacy-header">
+        <span>🔒 개인정보처리방침</span>
+        <button class="privacy-close" onclick="closePrivacyModal()">&times;</button>
+      </div>
+      <div class="privacy-body">
+        <p><b>동물 키우기 게임</b>(이하 "본 서비스")은 이용자의 개인정보를 소중히 여기며, 아래와 같이 개인정보를 처리합니다.</p>
+
+        <h3>1. 수집하는 개인정보 항목</h3>
+        <ul>
+          <li><b>자동 수집:</b> 쿠키 식별자, 기기 정보(OS, 브라우저, 화면 해상도), IP 주소(익명화 처리), 서비스 이용 기록(페이지뷰, 클릭, 체류시간)</li>
+          <li><b>선택 수집:</b> 연령대, 성별 (이용자가 직접 입력한 경우에만)</li>
+        </ul>
+
+        <h3>2. 수집 목적</h3>
+        <ul>
+          <li>서비스 이용 통계 분석 및 품질 개선</li>
+          <li>사용자 경험 최적화</li>
+          <li>게임 밸런스 조정을 위한 데이터 분석</li>
+        </ul>
+
+        <h3>3. 보유 및 이용 기간</h3>
+        <ul>
+          <li><b>자동 수집 정보:</b> Google Analytics 4 설정에 따라 최대 14개월 보유 후 자동 삭제</li>
+          <li><b>선택 수집 정보:</b> 브라우저 세션 내에서만 사용되며 서버에 저장하지 않습니다</li>
+          <li>이용자의 삭제 요청 시 즉시 파기</li>
+        </ul>
+
+        <h3>4. 제3자 제공</h3>
+        <div class="privacy-highlight">
+          <b>Google LLC</b> (Google Analytics 4)<br>
+          • 제공 항목: 서비스 이용 기록, 기기 정보, 쿠키 식별자<br>
+          • 제공 목적: 웹 분석 서비스 제공<br>
+          • Google 개인정보처리방침: policies.google.com/privacy
+        </div>
+
+        <h3>5. 파기 절차 및 방법</h3>
+        <ul>
+          <li>수집된 데이터는 보유 기간 경과 후 자동 삭제됩니다</li>
+          <li>쿠키는 브라우저 설정에서 직접 삭제할 수 있습니다</li>
+          <li>동의 철회 시 추가 데이터 수집이 즉시 중단됩니다</li>
+        </ul>
+
+        <h3>6. 이용자의 권리</h3>
+        <ul>
+          <li>분석 데이터 수집에 대한 동의를 언제든 철회할 수 있습니다</li>
+          <li>브라우저 설정에서 쿠키를 비활성화할 수 있습니다</li>
+          <li>개인정보 열람, 정정, 삭제를 요청할 수 있습니다</li>
+        </ul>
+
+        <h3>7. 개인정보 보호 책임자</h3>
+        <ul>
+          <li>담당: 운영팀</li>
+          <li>문의: <a href="javascript:void(0)" onclick="closePrivacyModal();setTimeout(showContactModal,300)" style="color:var(--wood-mid);text-decoration:underline;cursor:pointer">서비스 내 문의 기능 이용</a></li>
+        </ul>
+
+        <h3>8. 방침 변경</h3>
+        <p>이 방침은 시행일로부터 적용되며, 변경 시 서비스 내 공지를 통해 안내합니다.</p>
+        <div class="privacy-date">시행일: 2026년 2월 16일</div>
+      </div>
+    </div>
+  </div>`;
+}

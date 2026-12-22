@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest ruff
+
+      - name: Lint Python with Ruff
+        run: ruff check .
+
+      - name: Syntax check JavaScript
+        run: |
+          node --check ui/frontend/constants.js ui/frontend/animals.js ui/frontend/effects.js ui/frontend/screens.js ui/frontend/app.js
+          node --check docs/constants.js docs/animals.js docs/effects.js docs/screens.js docs/app.js docs/engine.js
+
+      - name: Run pytest
+        run: pytest -q

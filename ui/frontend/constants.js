@@ -163,8 +163,23 @@ function getDecayPerSec(age) {
 /* ══════════════════════════════════════════════════════
    UTILITY FUNCTIONS
    ══════════════════════════════════════════════════════ */
-function escHtml(s) { return s ? s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;") : ""; }
-function showToast(msg) { const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2500); }
+function escHtml(s) {
+  if (s === null || s === undefined) return "";
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => t.classList.remove("show"), 2500);
+}
 
 function dangerClass(val) {
   if (val <= 15) return "critical";
@@ -247,17 +262,56 @@ function listLocalSaves() {
   return saves;
 }
 
+function _clampStat(val, fallback) {
+  var n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function migrateSaveData(data) {
+  if (!data || typeof data !== "object" || !data.hamster || typeof data.hamster !== "object") {
+    return null;
+  }
+  var raw = data.hamster;
+  var name = typeof raw.name === "string" ? raw.name.trim() : "";
+  if (!name) return null;
+  var animalType = Object.prototype.hasOwnProperty.call(ANIMAL_NAMES, raw.animal_type)
+    ? raw.animal_type : "hamster";
+  var difficulty = Object.prototype.hasOwnProperty.call(DIFFICULTY_GROWTH, raw.difficulty)
+    ? raw.difficulty : "normal";
+  var ageNum = Number(raw.age);
+  var age = Number.isFinite(ageNum) ? Math.max(0, Math.floor(ageNum)) : 0;
+  var consecNum = Number(raw.consecutive_count);
+  var consec = Number.isFinite(consecNum) ? Math.max(0, Math.floor(consecNum)) : 0;
+  var lastAction = (raw.last_action === "feed" || raw.last_action === "play" || raw.last_action === "clean")
+    ? raw.last_action : "";
+
+  return {
+    hamster: {
+      name: name,
+      animal_type: animalType,
+      difficulty: difficulty,
+      hunger: _clampStat(raw.hunger, 50),
+      happiness: _clampStat(raw.happiness, 50),
+      cleanliness: _clampStat(raw.cleanliness, 50),
+      age: age,
+      is_alive: raw.is_alive !== false,
+      last_action: lastAction,
+      consecutive_count: consec,
+    },
+    logs: Array.isArray(data.logs) ? data.logs.map(String) : [],
+    inventory: (data.inventory && typeof data.inventory === "object" && !Array.isArray(data.inventory))
+      ? data.inventory : {},
+    user_demo: (data.save_meta && data.save_meta.user_demo) || data.user_demo || {},
+  };
+}
+
 function loadFromLocal(key) {
   try {
     var raw = localStorage.getItem(key);
     if (!raw) return null;
     var data = JSON.parse(raw);
-    return {
-      hamster: data.hamster,
-      logs: data.logs || [],
-      inventory: data.inventory || {},
-      user_demo: (data.save_meta && data.save_meta.user_demo) || {}
-    };
+    return migrateSaveData(data);
   } catch (e) {
     return null;
   }
