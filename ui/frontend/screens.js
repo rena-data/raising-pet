@@ -209,17 +209,18 @@ function renderMemorialCard(h, deathReason, logs) {
   const now = new Date();
   const dateStr = now.getFullYear() + "." + String(now.getMonth()+1).padStart(2,"0") + "." + String(now.getDate()).padStart(2,"0");
 
+  const safeAge = Number(h.age) || 0;
   return `
-  <div class="memorial-card" id="memorialCard" data-age="${h.age}" data-title="${escHtml(title)}">
+  <div class="memorial-card" id="memorialCard" data-age="${safeAge}" data-title="${escHtml(title)}">
     <div class="memorial-stars">${generateStars(25)}</div>
     <div class="memorial-header">In Loving Memory</div>
-    <div class="memorial-svg">${buildAnimalSVG(animal, "dead", h.age)}</div>
+    <div class="memorial-svg">${buildAnimalSVG(animal, "dead", safeAge)}</div>
     <div class="memorial-name">${emoji} ${escHtml(h.name)}</div>
-    <div class="memorial-species">${animalName} · ${stageLabel}</div>
-    <div class="memorial-title">${title}</div>
+    <div class="memorial-species">${escHtml(animalName)} · ${escHtml(stageLabel)}</div>
+    <div class="memorial-title">${escHtml(title)}</div>
     <div class="memorial-divider"></div>
     <div class="memorial-cause">${escHtml(deathReason)}(으)로 떠남</div>
-    <div class="memorial-age">${h.age}턴의 짧은 생을 마감하다</div>
+    <div class="memorial-age">${safeAge}턴의 짧은 생을 마감하다</div>
     <div class="memorial-stats">
       <div class="memorial-stat"><div class="memorial-stat-val">${acts.feed}</div><div class="memorial-stat-label">밥 준 횟수</div></div>
       <div class="memorial-stat"><div class="memorial-stat-val">${acts.play}</div><div class="memorial-stat-label">놀아준 횟수</div></div>
@@ -265,32 +266,34 @@ function _getShareData() {
   return { name, title, cause, ageText, ageNum, feedN, playN, cleanN, shareUrl, snsText, blogText };
 }
 
+function _copyTextSafe(text, okMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text)
+      .then(() => showToast(okMsg))
+      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    return;
+  }
+  showToast("⚠️ 이 브라우저에서는 클립보드 복사를 지원하지 않아요");
+}
+
 function shareMemorial(type) {
   const d = _getShareData();
   if (!d) return;
 
   if (type === "twitter") {
-    window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(d.snsText), "_blank");
+    window.open("https://twitter.com/intent/tweet?text=" + encodeURIComponent(d.snsText), "_blank", "noopener,noreferrer");
   } else if (type === "facebook") {
-    window.open("https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(d.shareUrl) + "&quote=" + encodeURIComponent(d.snsText), "_blank");
+    window.open("https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(d.shareUrl) + "&quote=" + encodeURIComponent(d.snsText), "_blank", "noopener,noreferrer");
   } else if (type === "kakao") {
-    navigator.clipboard.writeText(d.snsText + "\n\n" + d.shareUrl)
-      .then(() => showToast("💬 텍스트를 복사했어요! 카카오톡에 붙여넣기 해주세요"))
-      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    _copyTextSafe(d.snsText + "\n\n" + d.shareUrl, "💬 텍스트를 복사했어요! 카카오톡에 붙여넣기 해주세요");
   } else if (type === "instagram") {
-    navigator.clipboard.writeText(d.snsText)
-      .then(() => showToast("📷 텍스트를 복사했어요! 인스타그램 스토리에 붙여넣기 해주세요"))
-      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    _copyTextSafe(d.snsText, "📷 텍스트를 복사했어요! 인스타그램 스토리에 붙여넣기 해주세요");
   } else if (type === "blog") {
-    window.open("https://share.naver.com/web/shareView?url=" + encodeURIComponent(d.shareUrl) + "&title=" + encodeURIComponent(d.blogText), "_blank");
+    window.open("https://share.naver.com/web/shareView?url=" + encodeURIComponent(d.shareUrl) + "&title=" + encodeURIComponent(d.blogText), "_blank", "noopener,noreferrer");
   } else if (type === "text") {
-    navigator.clipboard.writeText(d.snsText)
-      .then(() => showToast("📋 클립보드에 복사했어요!"))
-      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    _copyTextSafe(d.snsText, "📋 클립보드에 복사했어요!");
   } else if (type === "url") {
-    navigator.clipboard.writeText(d.shareUrl + "\n\n" + d.snsText)
-      .then(() => showToast("🔗 링크와 텍스트를 복사했어요!"))
-      .catch(() => showToast("⚠️ 복사에 실패했어요"));
+    _copyTextSafe(d.shareUrl + "\n\n" + d.snsText, "🔗 링크와 텍스트를 복사했어요!");
   }
 }
 
@@ -345,6 +348,16 @@ function updatePreview() {
    문의하기 모달
    ══════════════════════════════════════════════════════ */
 function renderContactModal() {
+  var isStatic = Boolean(typeof window !== "undefined" && window.IS_STATIC_MODE);
+  var staticNotice = isStatic
+    ? '<div class="contact-static-notice">⚠️ 정적 웹 데모에서는 서버 문의 전송이 지원되지 않습니다. 포트폴리오 Contact 또는 GitHub를 이용해 주세요.</div>'
+    : "";
+  var submitBtn = isStatic
+    ? '<button class="contact-submit" disabled aria-disabled="true">📤 문의 보내기 (정적 데모 미지원)</button>'
+    : '<button class="contact-submit" onclick="submitContact()">📤 문의 보내기</button>';
+  var contactNote = isStatic
+    ? ""
+    : '<div class="contact-note">ℹ️ 문의 내용은 운영팀에 전달되며, 이메일을 남기시면 회신드려요.</div>';
   return `
   <div class="privacy-backdrop" id="contactModal" onclick="if(event.target===this)closeContactModal()">
     <div class="privacy-box contact-box">
@@ -353,6 +366,7 @@ function renderContactModal() {
         <button class="privacy-close" onclick="closeContactModal()">&times;</button>
       </div>
       <div class="privacy-body contact-body">
+        ${staticNotice}
         <p>개인정보 열람·정정·삭제 요청 또는 서비스 관련 문의를 남겨주세요.</p>
         <div class="contact-field">
           <label class="contact-label">문의 유형</label>
@@ -385,9 +399,9 @@ function renderContactModal() {
           <label class="contact-label">문의 내용 <span style="color:#E94560">*</span></label>
           <textarea class="contact-textarea" id="contactMsg" rows="5" placeholder="문의 내용을 입력해주세요..."></textarea>
         </div>
-        <button class="contact-submit" onclick="submitContact()">📤 문의 보내기</button>
+        ${submitBtn}
         <div id="contactResult"></div>
-        <div class="contact-note">ℹ️ 문의 내용은 운영팀에 전달되며, 이메일을 남기시면 회신드려요.</div>
+        ${contactNote}
       </div>
     </div>
   </div>`;

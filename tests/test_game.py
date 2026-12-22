@@ -9,18 +9,16 @@ import pytest
 # 프로젝트 루트를 path에 추가
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import game.logic
+from game.logic import apply_auto_decay, create_hamster, perform_action
 from game.models import (
+    ACTION_BOOST,
     INITIAL_STAT,
     STAT_MAX,
     STAT_MIN,
-    ACTION_BOOST,
-    TICK_DECAY,
     Hamster,
     HamsterState,
 )
-import game.logic
-from game.logic import apply_auto_decay, create_hamster, perform_action
-
 
 # ═══════════════════════════════════════════════════════
 # 테스트 격리: 임시 디렉토리 사용 (사용자 데이터 보호)
@@ -213,10 +211,12 @@ def test_serialization():
 # 7. 게임 로직 (perform_action) 테스트
 # ═══════════════════════════════════════════════════════
 
-def test_perform_action():
+def test_perform_action(monkeypatch):
     """perform_action: 액션 + 틱 + 선택적 이벤트, 반환값 (logs, event_msg)"""
+    monkeypatch.setattr("game.models.random.random", lambda: 0.99)  # 랜덤 이벤트 미발생으로 결정적 검증
+    monkeypatch.setattr("game.models.random.uniform", lambda a, b: 1.0)
     h = create_hamster("로직")
-    logs, event_msg = perform_action(h, "feed")
+    logs, _event_msg = perform_action(h, "feed")
     assert len(logs) >= 2  # 액션 로그 + 틱 로그 (+ 선택적 이벤트)
     assert h.hunger > INITIAL_STAT  # feed로 증가 후 tick 감소해도 여전히 초기값보다 높음
     assert h.happiness < INITIAL_STAT  # tick으로 감소
@@ -240,7 +240,7 @@ def test_auto_decay_elapsed():
     """자동 감소: 3분 경과 시 랜덤 편차 적용"""
     h = Hamster("자동2")
     fake_past = time.time() - 180  # 3분 전
-    new_time, logs = apply_auto_decay(h, fake_past)
+    _new_time, logs = apply_auto_decay(h, fake_past)
     assert h.hunger < INITIAL_STAT  # 반드시 감소
     assert h.age == 3
     assert len(logs) >= 1
@@ -252,7 +252,7 @@ def test_auto_decay_game_over():
     h.happiness = 10
     h.cleanliness = 10
     fake_past = time.time() - 180  # 3분 → 각 -15
-    new_time, logs = apply_auto_decay(h, fake_past)
+    _new_time, logs = apply_auto_decay(h, fake_past)
     assert h.is_alive is False
     assert any("게임 오버" in log for log in logs)
     print("✅ 8-3. 자동 감소 게임오버 테스트 통과")

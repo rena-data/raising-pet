@@ -76,12 +76,18 @@ function closeContactModal() {
 }
 
 function submitContact() {
+  var resultEl = document.getElementById("contactResult");
+  if (typeof window !== "undefined" && window.IS_STATIC_MODE) {
+    if (resultEl) {
+      resultEl.innerHTML = '<div class="warning-msg">정적 웹 데모에서는 서버 문의 전송이 지원되지 않습니다. 포트폴리오 Contact 또는 GitHub를 이용해 주세요.</div>';
+    }
+    return;
+  }
   var typeEl = document.getElementById("contactType");
   var emailIdEl = document.getElementById("contactEmailId");
   var emailDomainEl = document.getElementById("contactEmailDomain");
   var emailCustomEl = document.getElementById("contactEmailCustom");
   var msgEl = document.getElementById("contactMsg");
-  var resultEl = document.getElementById("contactResult");
   var msg = msgEl ? msgEl.value.trim() : "";
   if (!msg) {
     if (resultEl) resultEl.innerHTML = '<div class="warning-msg">문의 내용을 입력해주세요!</div>';
@@ -195,15 +201,16 @@ function showSaveListModal(mode) {
       var statusText = sv.is_alive ? "" : " 💀";
       var date = new Date(sv.saved_at * 1000);
       var dateStr = date.getFullYear() + "/" + String(date.getMonth()+1).padStart(2,"0") + "/" + String(date.getDate()).padStart(2,"0") + " " + String(date.getHours()).padStart(2,"0") + ":" + String(date.getMinutes()).padStart(2,"0");
-      var fn = sv.filename.replace(/'/g, "\\'");
+      var safeKey = escHtml(sv.filename);
+      var safeMode = escHtml(mode);
 
-      itemsHtml += '<div class="save-item' + deadClass + '" onclick="onSaveSelect(\'' + fn + "','" + mode + '\')">'
+      itemsHtml += '<div class="save-item' + deadClass + '" data-save-key="' + safeKey + '" data-mode="' + safeMode + '" onclick="onSaveSelect(this.dataset.saveKey, this.dataset.mode)">'
         + '<div class="save-emoji">' + emoji + '</div>'
         + '<div class="save-info">'
         +   '<div class="save-name">' + escHtml(sv.name) + statusText + '</div>'
-        +   '<div class="save-meta">' + animalName + ' · 나이: ' + sv.age + '턴 · ' + dateStr + '</div>'
+        +   '<div class="save-meta">' + animalName + ' · 나이: ' + (Number(sv.age) || 0) + '턴 · ' + dateStr + '</div>'
         + '</div>'
-        + '<button class="save-delete" onclick="event.stopPropagation(); onSaveDelete(\'' + fn + '\')" title="삭제">🗑️</button>'
+        + '<button class="save-delete" data-save-key="' + safeKey + '" onclick="event.stopPropagation(); onSaveDelete(this.dataset.saveKey)" title="삭제">🗑️</button>'
         + '</div>';
     });
   }
@@ -367,5 +374,5 @@ function onRender(event) {
 /* ══════════════════════════════════════════════════════
    INIT
    ══════════════════════════════════════════════════════ */
-window.addEventListener("message", function(event) { if (event.data.type === "streamlit:render") onRender(event); });
+window.addEventListener("message", function(event) { if (event.data && event.data.type === "streamlit:render") onRender(event); });
 stInit();

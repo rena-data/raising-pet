@@ -140,7 +140,7 @@ def handle_action(result: dict) -> bool:
             st.session_state.game_started = True
             st.session_state.logs.append(f"📂 저장된 게임을 불러왔어요! ({hamster.name})")
             return True
-        except (KeyError, TypeError):
+        except (KeyError, TypeError, ValueError):
             st.session_state.toast = "⚠️ 저장 데이터를 불러올 수 없어요."
             return True
 

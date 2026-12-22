@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="레트로 픽셀아트 동물 키우기 웹 게임 - 햄스터, 토끼, 고양이, 강아지, 아이를 키워보세요!">
+<title>🐾 동물 키우기 - Raising Pet</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+body {
+  background: linear-gradient(160deg, #FFF8EC 0%, #F5E6D3 100%);
+  min-height: 100vh;
+  padding: 20px 12px 48px;
+}
+#app {
+  max-width: 520px;
+  margin: 0 auto;
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" class="toast"></div>
+<script>window.IS_STATIC_MODE = true;</script>
+<script src="constants.js"></script>
+<script src="animals.js"></script>
+<script src="effects.js"></script>
+<script src="screens.js"></script>
+<script src="app.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

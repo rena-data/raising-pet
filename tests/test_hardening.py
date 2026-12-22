@@ -1,0 +1,415 @@
+"""Phase 2 회귀 테스트: 상태 머신 경계값, 세이브 마이그레이션, 정적 웹 번들 검증"""
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+import game.logic
+from game.logic import apply_auto_decay, perform_action, save_inquiry
+from game.models import (
+    MAX_AGE,
+    STAT_MAX,
+    STAT_MIN,
+    Hamster,
+    HamsterState,
+)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+UI_FRONTEND_DIR = REPO_ROOT / "ui" / "frontend"
+DOCS_DIR = REPO_ROOT / "docs"
+SHARED_WEB_ASSETS = (
+    "styles.css",
+    "constants.js",
+    "animals.js",
+    "effects.js",
+    "screens.js",
+    "app.js",
+)
+
+
+@pytest.fixture(autouse=True)
+def isolated_save_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(game.logic, "SAVE_DIR", tmp_path)
+
+
+# ═══════════════════════════════════════════════════════
+# 1. 피로도(Fatigue) 및 액션 경계값
+# ═══════════════════════════════════════════════════════
+
+
+def test_fatigue_decay_and_reset():
+    h = Hamster("피로테스트")
+    h.hunger = 10
+
+    # 1회차: 1.0x -> +20 (30)
+    msg1 = h.feed()
+    assert h.hunger == 30
+    assert "또 밥이야" not in msg1
+
+    # 2회차 연속: 0.7x -> +14 (44)
+    msg2 = h.feed()
+    assert h.hunger == 44
+    assert "또 밥이야" in msg2
+
+    # 3회차 연속: 0.4x -> +8 (52)
+    h.feed()
+    assert h.hunger == 52
+
+    # 4회차 연속: 계속 0.4x -> +8 (60)
+    h.feed()
+    assert h.hunger == 60
+
+    # 다른 액션 수행 시 피로도 리셋 -> 1.0x (+20)
+    h.happiness = 20
+    msg_play = h.play()
+    assert h.happiness == 40
+    assert "지루해" not in msg_play
+    assert h.consecutive_count == 0
+    assert h.last_action == "play"
+
+
+def test_dead_hamster_cannot_trigger_events_or_perform_action(monkeypatch):
+    monkeypatch.setattr("game.models.random.random", lambda: 0.01)
+    h = Hamster("유령")
+    h.state = HamsterState.DEAD
+    h.hunger, h.happiness, h.cleanliness = 50, 50, 50
+
+    assert h.generate_event() is None
+    logs, event_msg = perform_action(h, "feed")
+    assert logs == []
+    assert event_msg is None
+    assert (h.hunger, h.happiness, h.cleanliness) == (50, 50, 50)
+    assert h.age == 0
+
+
+def test_perform_action_ignores_unknown_action():
+    h = Hamster("미지원")
+    logs, event_msg = perform_action(h, "sleep")
+    assert logs == []
+    assert event_msg is None
+    assert h.age == 0
+
+
+# ═══════════════════════════════════════════════════════
+# 2. 연쇄 붕괴(Chain Collapse) & 수명/칭호/성장 경계값
+# ═══════════════════════════════════════════════════════
+
+
+def test_chain_collapse_multipliers(monkeypatch):
+    """스탯 <= 30일 때 연쇄 1.5x 감소가 정확히 적용되고 0 미만으로 내려가지 않는다."""
+    monkeypatch.setattr("game.models.random.uniform", lambda a, b: 1.0)
+
+    # child 단계 (mult=1.0), base_decay=7 -> 기본 각 -7
+    # cleanliness <= 30 -> happiness 1.5x (round(7*1.5)=10)
+    # happiness <= 30 -> hunger 1.5x (10)
+    # hunger <= 30 -> cleanliness 1.5x (10)
+    h = Hamster("연쇄")
+    h.age = 20  # normal child
+    h.hunger = 30
+    h.happiness = 30
+    h.cleanliness = 30
+    h.tick(1)
+    assert h.hunger == 20
+    assert h.happiness == 20
+    assert h.cleanliness == 20
+
+    # 0 미만 클램핑 확인
+    h.hunger, h.happiness, h.cleanliness = 2, 2, 2
+    h.tick(10)
+    assert h.hunger == STAT_MIN
+    assert h.happiness == STAT_MIN
+    assert h.cleanliness == STAT_MIN
+
+
+def test_max_age_death_and_reason():
+    h = Hamster("장수")
+    h.age = MAX_AGE
+    assert h.check_alive() is False
+    assert h.state == HamsterState.DEAD
+    assert h.get_death_reason() == "수명"
+
+
+@pytest.mark.parametrize(
+    ("age", "expected_title"),
+    [
+        (0, "학대범"),
+        (14, "학대범"),
+        (15, "초보 집사"),
+        (24, "초보 집사"),
+        (25, "3일차 집사"),
+        (39, "3일차 집사"),
+        (40, "베테랑 집사"),
+        (59, "베테랑 집사"),
+        (60, "프로 집사"),
+        (79, "프로 집사"),
+        (80, "동물 마스터"),
+        (99, "동물 마스터"),
+        (100, "전설의 집사"),
+        (150, "전설의 집사"),
+    ],
+)
+def test_title_boundaries(age, expected_title):
+    h = Hamster("칭호")
+    h.age = age
+    assert h.get_title() == expected_title
+
+
+@pytest.mark.parametrize(
+    ("difficulty", "age", "expected_stage"),
+    [
+        ("easy", 10, "baby"),
+        ("easy", 11, "child"),
+        ("easy", 25, "child"),
+        ("easy", 26, "teen"),
+        ("easy", 50, "teen"),
+        ("easy", 51, "adult"),
+        ("normal", 15, "baby"),
+        ("normal", 16, "child"),
+        ("normal", 40, "child"),
+        ("normal", 41, "teen"),
+        ("normal", 80, "teen"),
+        ("normal", 81, "adult"),
+        ("hard", 30, "baby"),
+        ("hard", 31, "child"),
+        ("hard", 80, "child"),
+        ("hard", 81, "teen"),
+        ("hard", 150, "teen"),
+        ("hard", 151, "adult"),
+    ],
+)
+def test_growth_stage_boundaries(difficulty, age, expected_stage):
+    h = Hamster("성장", difficulty=difficulty)
+    h.age = age
+    assert h._get_growth_stage() == expected_stage
+
+
+def test_auto_decay_future_timestamp_noop():
+    h = Hamster("미래")
+    future = 9_999_999_999.0
+    new_time, logs = apply_auto_decay(h, future)
+    assert new_time == future
+    assert logs == []
+    assert h.age == 0
+
+
+# ═══════════════════════════════════════════════════════
+# 3. 세이브 마이그레이션 & 역직렬화 하드닝
+# ═══════════════════════════════════════════════════════
+
+
+def test_from_dict_clamps_extreme_values_and_migrates_legacy_save():
+    legacy = {
+        "name": "레거시",
+        "hunger": -999,
+        "happiness": 999.7,
+        "cleanliness": 42.4,
+        "age": -10,
+        "last_action": "hack_action",
+        "consecutive_count": -3,
+    }
+    h = Hamster.from_dict(legacy)
+    assert h.name == "레거시"
+    assert h.animal_type == "hamster"
+    assert h.difficulty == "normal"
+    assert h.hunger == STAT_MIN
+    assert h.happiness == STAT_MAX
+    assert h.cleanliness == 42
+    assert h.age == 0
+    assert h.is_alive is True
+    assert h.last_action == ""
+    assert h.consecutive_count == 0
+
+
+@pytest.mark.parametrize(
+    "bad_payload",
+    [
+        None,
+        "corrupt",
+        {},
+        {"name": "   ", "hunger": 50, "happiness": 50, "cleanliness": 50, "age": 0},
+        {"name": "ok", "hunger": "NaN", "happiness": 50, "cleanliness": 50, "age": 0},
+    ],
+)
+def test_from_dict_rejects_invalid_payloads(bad_payload):
+    with pytest.raises((KeyError, TypeError, ValueError)):
+        Hamster.from_dict(bad_payload)
+
+
+def test_save_inquiry_atomic_and_corrupt_file_recovery(tmp_path):
+    inquiry_file = tmp_path / "inquiries.json"
+    inquiry_file.write_text("{broken json", encoding="utf-8")
+
+    msg = save_inquiry("버그 신고", "test@example.com", "테스트 문의")
+    assert "접수되었어요" in msg
+
+    saved = json.loads(inquiry_file.read_text(encoding="utf-8"))
+    assert len(saved) == 1
+    assert saved[0]["type"] == "버그 신고"
+    assert saved[0]["message"] == "테스트 문의"
+
+
+# ═══════════════════════════════════════════════════════
+# 4. 정적 웹 번들(docs/) 무결성 & JS 엔진/보안 검증
+# ═══════════════════════════════════════════════════════
+
+
+def test_docs_static_bundle_exists_and_assets_in_sync():
+    index_html = DOCS_DIR / "index.html"
+    engine_js = DOCS_DIR / "engine.js"
+    assert index_html.is_file()
+    assert engine_js.is_file()
+
+    html = index_html.read_text(encoding="utf-8")
+    # 외부 CDN/빌드 의존성 없이 로컬 상대 경로만 참조하는지 확인
+    refs = re.findall(r'(?:src|href)="([^"]+)"', html)
+    assert "styles.css" in refs
+    assert "engine.js" in refs
+    for ref in refs:
+        assert not ref.startswith(("http://", "https://", "//", "../"))
+        assert (DOCS_DIR / ref).is_file(), f"Missing static asset in docs/: {ref}"
+
+    # docs/ 공유 파일이 ui/frontend/ 원본과 동기화되어 있는지 확인
+    for filename in SHARED_WEB_ASSETS:
+        assert (DOCS_DIR / filename).read_text(encoding="utf-8") == (
+            UI_FRONTEND_DIR / filename
+        ).read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_js_syntax_and_static_engine_behavior():
+    # 1) 모든 JS 파일 문법 검사
+    js_files = [
+        *(UI_FRONTEND_DIR / f for f in SHARED_WEB_ASSETS if f.endswith(".js")),
+        *(DOCS_DIR / f for f in SHARED_WEB_ASSETS if f.endswith(".js")),
+        DOCS_DIR / "engine.js",
+    ]
+    res = subprocess.run(
+        ["node", "--check", *(str(p) for p in js_files)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+
+    # 2) Node VM으로 escHtml XSS 이스케이프, migrateSaveData, engine.js 전체 사이클 검증
+    script = f"""
+    const fs = require("fs");
+    const vm = require("vm");
+    const assert = require("assert");
+
+    // constants.js 로드 및 XSS / 세이브 마이그레이션 검증
+    const ctx = {{ window: {{}}, localStorage: {{ getItem: () => null, setItem: () => {{}}, removeItem: () => {{}}, length: 0 }} }};
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "constants.js"))}, "utf8"), ctx);
+
+    const escaped = ctx.escHtml(`<img src=x onerror="alert('xss')">`);
+    assert(!escaped.includes("<") && !escaped.includes(">") && !escaped.includes('"') && !escaped.includes("'"));
+    assert.strictEqual(ctx.escHtml(0), "0");
+
+    // 레거시/극단 세이브 마이그레이션
+    const migrated = ctx.migrateSaveData({{
+      hamster: {{ name: "<b>햄찌</b>", hunger: -50, happiness: 999, cleanliness: 50, age: -2, animal_type: "dragon" }},
+      logs: ["hi"]
+    }});
+    assert.strictEqual(migrated.hamster.hunger, 0);
+    assert.strictEqual(migrated.hamster.happiness, 100);
+    assert.strictEqual(migrated.hamster.age, 0);
+    assert.strictEqual(migrated.hamster.animal_type, "hamster");
+    assert.strictEqual(migrated.hamster.difficulty, "normal");
+    assert.strictEqual(ctx.migrateSaveData(null), null);
+    assert.strictEqual(ctx.migrateSaveData({{ hamster: {{ name: "   " }} }}), null);
+
+    // engine.js 전체 게임 라이프사이클 검증
+    const engine = require({json.dumps(str(DOCS_DIR / "engine.js"))});
+    const sess = engine.createSession();
+    assert.strictEqual(engine.buildGameState(sess).screen, "start");
+
+    assert.strictEqual(engine.handleSessionAction(sess, {{ action: "start", name: "테스트펫", animal_type: "cat", difficulty: "easy" }}), true);
+    let gs = engine.buildGameState(sess);
+    assert.strictEqual(gs.screen, "play");
+    assert.strictEqual(gs.hamster.animal_type, "cat");
+    assert.strictEqual(gs.hamster.difficulty, "easy");
+
+    // 결정적 RNG로 feed 실행
+    engine.handleSessionAction(sess, {{ action: "feed" }}, () => 0.99);
+    gs = engine.buildGameState(sess);
+    assert(gs.hamster.hunger > 50);
+    assert.strictEqual(gs.hamster.age, 1);
+
+    // 사망 처리 -> gameover 화면
+    sess.hamster.hunger = 0;
+    engine.checkAlive(sess.hamster);
+    gs = engine.buildGameState(sess);
+    assert.strictEqual(gs.screen, "gameover");
+    assert(gs.death_reason.includes("배고픔"));
+
+    // 사망 후 액션 무시
+    const ageBefore = sess.hamster.age;
+    assert.strictEqual(engine.handleSessionAction(sess, {{ action: "feed" }}, () => 0.01), false);
+    assert.strictEqual(sess.hamster.age, ageBefore);
+
+    // 재시작 -> start 화면
+    assert.strictEqual(engine.handleSessionAction(sess, {{ action: "restart" }}), true);
+    assert.strictEqual(engine.buildGameState(sess).screen, "start");
+    console.log("JS_ENGINE_OK");
+    """
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert "JS_ENGINE_OK" in run.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_static_mode_contact_does_not_claim_operator_delivery():
+    index_html = (DOCS_DIR / "index.html").read_text(encoding="utf-8")
+    assert "window.IS_STATIC_MODE = true" in index_html
+
+    script = f"""
+    const fs = require("fs");
+    const vm = require("vm");
+    const assert = require("assert");
+
+    // 1) engine.js: contact 액션은 운영팀 접수/전달 성공을 가장하지 않고 정적 데모 미전송 안내를 반환해야 한다
+    const engine = require({json.dumps(str(DOCS_DIR / "engine.js"))});
+    const sess = engine.createSession();
+    const handled = engine.handleSessionAction(sess, {{
+      action: "contact",
+      contact_type: "버그 신고",
+      email: "user@example.com",
+      message: "테스트 문의",
+    }});
+    assert.strictEqual(handled, true);
+    const gs = engine.buildGameState(sess);
+    assert(typeof gs.toast === "string" && gs.toast.length > 0);
+    assert(gs.toast.includes("정적 웹 데모"), "Expected static demo notice in toast: " + gs.toast);
+    assert(gs.toast.includes("전송되지 않습니다"), "Expected non-delivery notice in toast: " + gs.toast);
+    assert(!gs.toast.includes("접수"), "Must not claim receipt: " + gs.toast);
+    assert(!gs.toast.includes("운영팀"), "Must not claim operator delivery: " + gs.toast);
+    assert(!gs.toast.includes("회신"), "Must not promise email reply: " + gs.toast);
+
+    // 2) screens.js: window.IS_STATIC_MODE === true 일 때 안내 문구 표시, 버튼 비활성화, 운영팀 전달 문구 미노출
+    const staticCtx = {{ window: {{ IS_STATIC_MODE: true }} }};
+    vm.createContext(staticCtx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "screens.js"))}, "utf8"), staticCtx);
+    const staticModalHtml = staticCtx.renderContactModal();
+    assert(staticModalHtml.includes("정적 웹 데모에서는 서버 문의 전송이 지원되지 않습니다"));
+    assert(staticModalHtml.includes("disabled"));
+    assert(!staticModalHtml.includes("운영팀에 전달"));
+    assert(!staticModalHtml.includes("회신드려요"));
+
+    // 3) screens.js: 비정적 모드(Streamlit 서버 모드)에서는 기존 문의 버튼/안내 유지
+    const serverCtx = {{ window: {{ IS_STATIC_MODE: false }} }};
+    vm.createContext(serverCtx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "screens.js"))}, "utf8"), serverCtx);
+    const serverModalHtml = serverCtx.renderContactModal();
+    assert(serverModalHtml.includes('onclick="submitContact()"'));
+    assert(!serverModalHtml.includes("정적 웹 데모에서는 서버 문의 전송이 지원되지 않습니다"));
+    assert(serverModalHtml.includes("운영팀에 전달"));
+    console.log("STATIC_CONTACT_OK");
+    """
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert "STATIC_CONTACT_OK" in run.stdout
