@@ -95,8 +95,9 @@ function renderStartScreen() {
     +   '<button class="sa-secondary" onclick="showSaveListModal(\'load_start\')">' + continueLabel + '</button>'
     + '</div>'
     + '<div class="start-sub-actions">'
-    +   '<button class="sa-collection" onclick="showCollectionModal()">📖 도감</button>'
+    +   '<button class="sa-collection" onclick="showCollectionModal()">📖 도감 · 🏆 명예의 전당</button>'
     + '</div>'
+    + renderLeaderboardSection({ compact: true })
     + '<div id="startWarning"></div>'
     + '<div class="footer-links">'
     +   '<a href="javascript:void(0)" onclick="showPrivacyModal()">🔒 개인정보처리방침</a>'
@@ -448,6 +449,7 @@ function renderGameOverScreen(s) {
       <button class="restart-btn" onclick="sendAction('restart')">🔄 그래도 다시 하기</button>
       <button class="gameover-collection-btn" onclick="showCollectionModal()">📖 도감 보기</button>
     </div>
+    ${renderLeaderboardSection({ compact: true })}
     <div style="margin-top:16px"><div class="section-header">📋 최근 활동 로그</div><div class="section-body">${renderLogList(s.logs)}</div></div>
   </div>`;
 }
@@ -668,12 +670,59 @@ function renderCollectionModal() {
             <div class="col-summary-label">최고 기록</div>
           </div>
         </div>
-        <div class="col-section-title">🏆 칭호 도감</div>
+        <div class="col-section-title">🏆 명예의 전당 (TOP 5)</div>
+        ${renderLeaderboardSection({ embedded: true })}
+        <div class="col-section-title">🎖️ 칭호 도감</div>
         <div class="col-title-grid">${titlesHtml}</div>
         <div class="col-section-title">🐾 동물별 엔딩 도감</div>
         <div class="col-animal-list">${endingsHtml}</div>
         <div class="col-footer-note">총 완료 플레이: ${summary.totalRuns}회 · 기록은 이 브라우저에 저장됩니다</div>
       </div>
     </div>
+  </div>`;
+}
+
+/* ══════════════════════════════════════════════════════
+   명예의 전당 (TOP 5) 섹션 렌더러
+   ══════════════════════════════════════════════════════ */
+function renderLeaderboardSection(options) {
+  const opts = options || {};
+  const entries = typeof loadLeaderboard === "function" ? loadLeaderboard() : [];
+  const medals = ["🥇", "🥈", "🥉", "4", "5"];
+
+  let bodyHtml = "";
+  if (!entries.length) {
+    bodyHtml = '<div class="lb-empty">아직 등록된 기록이 없어요. 첫 전설의 집사가 되어보세요!</div>';
+  } else {
+    bodyHtml = '<div class="lb-list">' + entries.map(function(entry, idx) {
+      const rankBadge = medals[idx] || String(idx + 1);
+      const rankCls = idx < 3 ? (" rank-" + (idx + 1)) : "";
+      const speciesKey = entry.species || "hamster";
+      const emoji = (typeof ANIMAL_EMOJIS !== "undefined" && ANIMAL_EMOJIS[speciesKey]) || "🐾";
+      const speciesLabel = (typeof ANIMAL_NAMES !== "undefined" && ANIMAL_NAMES[speciesKey]) || speciesKey;
+      const safeName = escHtml(entry.name);
+      const safeSpecies = escHtml(speciesLabel);
+      const safeTitle = escHtml(entry.title || "");
+      const safeDate = escHtml(entry.date || "");
+      const safeAge = Math.max(0, Math.floor(Number(entry.age) || 0));
+
+      return `<div class="lb-row${rankCls}">
+        <span class="lb-rank">${rankBadge}</span>
+        <span class="lb-pet-emoji">${emoji}</span>
+        <div class="lb-info">
+          <div class="lb-name-line"><span class="lb-name">${safeName}</span> <span class="lb-species">${safeSpecies}</span></div>
+          <div class="lb-sub-line"><span class="lb-title">${safeTitle}</span><span class="lb-date">${safeDate}</span></div>
+        </div>
+        <div class="lb-score">${safeAge}턴</div>
+      </div>`;
+    }).join("") + '</div>';
+  }
+
+  if (opts.embedded) {
+    return `<div class="lb-embedded">${bodyHtml}</div>`;
+  }
+  return `<div class="fc lb-card${opts.compact ? " lb-compact" : ""}">
+    <div class="fc-label lb-header">🏆 명예의 전당 (TOP 5)</div>
+    ${bodyHtml}
   </div>`;
 }

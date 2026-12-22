@@ -4,7 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="레트로 픽셀아트 동물 키우기 웹 게임 - 햄스터, 토끼, 고양이, 강아지, 아이를 키워보세요!">
+<meta name="theme-color" content="#C49A6C">
 <title>🐾 동물 키우기 - Raising Pet</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 <style>
 body {
@@ -28,5 +31,12 @@ body {
 <script src="screens.js"></script>
 <script src="app.js"></script>
 <script src="engine.js"></script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  });
+}
+</script>
 </body>
 </html>
