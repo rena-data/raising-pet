@@ -82,7 +82,13 @@ class Hamster:
 
     VALID_DIFFICULTIES = ("easy", "normal", "hard")
 
-    def __init__(self, name: str, animal_type: str = "hamster", difficulty: str = "normal"):
+    def __init__(
+        self,
+        name: str,
+        animal_type: str = "hamster",
+        difficulty: str = "normal",
+        daily_date: str = "",
+    ):
         self.name = name
         self.animal_type = animal_type if animal_type in self.VALID_ANIMALS else "hamster"
         self.difficulty = difficulty if difficulty in self.VALID_DIFFICULTIES else "normal"
@@ -93,6 +99,10 @@ class Hamster:
         self.state = HamsterState.ALIVE
         self.last_action: str = ""       # 피로도 추적
         self.consecutive_count: int = 0  # 연속 같은 액션 횟수
+        clean_daily = daily_date.strip() if isinstance(daily_date, str) else ""
+        self.daily_date: str = clean_daily
+        self.daily_mode: bool = bool(clean_daily)
+        self._rng = random.Random(f"raising-pet-daily:{clean_daily}") if clean_daily else None
 
     # ── 편의 프로퍼티 ─────────────────────────────────────
 
@@ -192,9 +202,10 @@ class Hamster:
         stage_mult = GROWTH_DECAY_MULT.get(stage, 1.0)
 
         # 각 스탯별 독립적 랜덤 감소 (±30% 편차)
-        h_decay = round(base_decay * stage_mult * random.uniform(0.7, 1.3))
-        p_decay = round(base_decay * stage_mult * random.uniform(0.7, 1.3))
-        c_decay = round(base_decay * stage_mult * random.uniform(0.7, 1.3))
+        rng = self._rng if self._rng is not None else random
+        h_decay = round(base_decay * stage_mult * rng.uniform(0.7, 1.3))
+        p_decay = round(base_decay * stage_mult * rng.uniform(0.7, 1.3))
+        c_decay = round(base_decay * stage_mult * rng.uniform(0.7, 1.3))
 
         # 스탯 간 상호작용: 하나가 낮으면 연쇄 감소
         if self.cleanliness <= 30:
@@ -239,11 +250,12 @@ class Hamster:
             "adult": (0.15, 0.45),
         }.get(stage, (0.15, 0.25))
 
-        roll = random.random()
+        rng = self._rng if self._rng is not None else random
+        roll = rng.random()
         if roll < pos_chance:
-            event = random.choice(EVENTS_POSITIVE)
+            event = rng.choice(EVENTS_POSITIVE)
         elif roll < pos_chance + neg_chance:
-            event = random.choice(EVENTS_NEGATIVE)
+            event = rng.choice(EVENTS_NEGATIVE)
         else:
             return None
 
@@ -315,6 +327,8 @@ class Hamster:
             "is_alive": self.is_alive,
             "last_action": self.last_action,
             "consecutive_count": self.consecutive_count,
+            "daily_mode": self.daily_mode,
+            "daily_date": self.daily_date,
         }
 
     @classmethod
@@ -324,7 +338,13 @@ class Hamster:
         name = data["name"]
         if not isinstance(name, str) or not name.strip():
             raise ValueError("hamster name must be a non-empty string")
-        hamster = cls(name, data.get("animal_type", "hamster"), data.get("difficulty", "normal"))
+        daily_date = data.get("daily_date", "") if data.get("daily_mode") else ""
+        hamster = cls(
+            name,
+            data.get("animal_type", "hamster"),
+            data.get("difficulty", "normal"),
+            daily_date=daily_date if isinstance(daily_date, str) else "",
+        )
         hamster.hunger = max(STAT_MIN, min(STAT_MAX, round(float(data["hunger"]))))
         hamster.happiness = max(STAT_MIN, min(STAT_MAX, round(float(data["happiness"]))))
         hamster.cleanliness = max(STAT_MIN, min(STAT_MAX, round(float(data["cleanliness"]))))

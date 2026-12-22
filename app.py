@@ -89,6 +89,8 @@ def build_game_state() -> dict:
         "save_meta": {
             "user_demo": st.session_state.user_demo,
         },
+        "daily_mode": hamster.daily_mode,
+        "daily_date": hamster.daily_date,
     }
 
     # 토스트 메시지 (1회성)
@@ -118,13 +120,22 @@ def handle_action(result: dict) -> bool:
         name = result.get("name", "").strip()
         animal_type = result.get("animal_type", "hamster")
         difficulty = result.get("difficulty", "normal")
+        daily_mode = bool(result.get("daily_mode", False))
+        daily_date = str(result.get("daily_date", "")).strip() if daily_mode else ""
         age_range = result.get("age_range", "")
         gender = result.get("gender", "")
         if name:
-            st.session_state.hamster = create_hamster(name, animal_type, difficulty)
+            st.session_state.hamster = create_hamster(
+                name, animal_type, difficulty, daily_date=daily_date
+            )
             st.session_state.game_started = True
             st.session_state.last_tick_time = time.time()
-            st.session_state.logs = [f"🎉 {name}이(가) 태어났어요! 잘 돌봐주세요!"]
+            if daily_mode and daily_date:
+                st.session_state.logs = [
+                    f"🗓️ [오늘의 챌린지 {daily_date}] {name}의 도전이 시작되었어요!"
+                ]
+            else:
+                st.session_state.logs = [f"🎉 {name}이(가) 태어났어요! 잘 돌봐주세요!"]
             st.session_state.user_demo = {"age_range": age_range, "gender": gender}
             return True
 

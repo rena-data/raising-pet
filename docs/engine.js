@@ -46,7 +46,48 @@
     return Math.max(STAT_MIN, Math.min(STAT_MAX, Math.round(val)));
   }
 
-  function createPet(name, animalType, difficulty) {
+  function _normalizeDailyDate(dateStr) {
+    if (typeof dateStr === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
+      return dateStr.trim();
+    }
+    return "";
+  }
+
+  function _getFallbackDailyDate() {
+    if (typeof root.getDailyChallengeDate === "function") {
+      return root.getDailyChallengeDate();
+    }
+    var kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    return (
+      kst.getUTCFullYear() +
+      "-" +
+      String(kst.getUTCMonth() + 1).padStart(2, "0") +
+      "-" +
+      String(kst.getUTCDate()).padStart(2, "0")
+    );
+  }
+
+  function _createSeededRng(dateStr) {
+    if (typeof root.createDailyRng === "function") {
+      return root.createDailyRng(dateStr);
+    }
+    var str = "raising-pet-daily:" + String(dateStr || "");
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    var a = h >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function createPet(name, animalType, difficulty, dailyDate) {
+    var cleanDailyDate = _normalizeDailyDate(dailyDate);
     return {
       name: String(name),
       animal_type: VALID_ANIMALS.indexOf(animalType) >= 0 ? animalType : "hamster",
@@ -58,6 +99,8 @@
       is_alive: true,
       last_action: "",
       consecutive_count: 0,
+      daily_mode: Boolean(cleanDailyDate),
+      daily_date: cleanDailyDate,
     };
   }
 
@@ -65,7 +108,8 @@
     if (!data || typeof data !== "object") throw new TypeError("save data must be an object");
     var name = typeof data.name === "string" ? data.name.trim() : "";
     if (!name) throw new Error("hamster name must be a non-empty string");
-    var pet = createPet(name, data.animal_type, data.difficulty);
+    var restoredDailyDate = data.daily_mode ? _normalizeDailyDate(data.daily_date) : "";
+    var pet = createPet(name, data.animal_type, data.difficulty, restoredDailyDate);
     pet.hunger = clampStat(Number.isFinite(Number(data.hunger)) ? Number(data.hunger) : INITIAL_STAT);
     pet.happiness = clampStat(Number.isFinite(Number(data.happiness)) ? Number(data.happiness) : INITIAL_STAT);
     pet.cleanliness = clampStat(Number.isFinite(Number(data.cleanliness)) ? Number(data.cleanliness) : INITIAL_STAT);
@@ -244,6 +288,9 @@
       inventory: {},
       toast: "",
       userDemo: {},
+      dailyMode: false,
+      dailyDate: "",
+      dailyRng: null,
     };
   }
 
@@ -254,7 +301,8 @@
     var elapsedMinutes = Math.floor((now - session.lastTickTime) / 60);
     if (elapsedMinutes <= 0) return false;
 
-    var msg = tickPet(pet, elapsedMinutes, rng);
+    var effectiveRng = rng || (session.dailyMode && session.dailyRng ? session.dailyRng : null);
+    var msg = tickPet(pet, elapsedMinutes, effectiveRng);
     if (msg) session.logs.push(msg);
     if (!checkAlive(pet)) {
       session.logs.push("😭 " + pet.name + "이(가) " + getDeathReason(pet) + "(으)로 쓰러졌어요... 게임 오버!");
@@ -284,6 +332,8 @@
       logs: session.logs.slice(),
       inventory: Object.assign({}, session.inventory),
       save_meta: { user_demo: Object.assign({}, session.userDemo) },
+      daily_mode: Boolean(session.dailyMode || pet.daily_mode),
+      daily_date: session.dailyDate || pet.daily_date || "",
     };
 
     if (session.toast) {
@@ -305,10 +355,24 @@
     if (action === "start") {
       var name = String(payload.name || "").trim();
       if (!name) return false;
-      session.hamster = createPet(name, payload.animal_type || "hamster", payload.difficulty || "normal");
+      var isDaily = Boolean(payload.daily_mode);
+      var dailyDate = isDaily
+        ? (_normalizeDailyDate(payload.daily_date) || _getFallbackDailyDate())
+        : "";
+      session.dailyMode = isDaily;
+      session.dailyDate = dailyDate;
+      session.dailyRng = isDaily ? _createSeededRng(dailyDate) : null;
+      session.hamster = createPet(
+        name,
+        payload.animal_type || "hamster",
+        payload.difficulty || "normal",
+        dailyDate
+      );
       session.gameStarted = true;
       session.lastTickTime = Date.now() / 1000;
-      session.logs = ["🎉 " + name + "이(가) 태어났어요! 잘 돌봐주세요!"];
+      session.logs = isDaily
+        ? ["🗓️ [오늘의 챌린지 " + dailyDate + "] " + name + "의 도전이 시작되었어요!"]
+        : ["🎉 " + name + "이(가) 태어났어요! 잘 돌봐주세요!"];
       session.userDemo = { age_range: payload.age_range || "", gender: payload.gender || "" };
       return true;
     }
@@ -317,6 +381,9 @@
       try {
         var restored = petFromDict(data.hamster);
         session.hamster = restored;
+        session.dailyMode = Boolean(restored.daily_mode && restored.daily_date);
+        session.dailyDate = restored.daily_date || "";
+        session.dailyRng = session.dailyMode ? _createSeededRng(session.dailyDate) : null;
         session.logs = Array.isArray(data.logs) ? data.logs.slice() : [];
         session.lastTickTime = Date.now() / 1000;
         session.inventory = data.inventory || {};
@@ -331,7 +398,8 @@
     }
     if (VALID_ACTIONS.indexOf(action) >= 0) {
       if (session.hamster && session.hamster.is_alive) {
-        var res = performAction(session.hamster, action, rng);
+        var effectiveRng = rng || (session.dailyMode && session.dailyRng ? session.dailyRng : null);
+        var res = performAction(session.hamster, action, effectiveRng);
         session.logs = session.logs.concat(res.logs);
         if (res.eventMsg) session.toast = res.eventMsg;
         return true;
@@ -350,6 +418,9 @@
       session.inventory = {};
       session.toast = "";
       session.userDemo = {};
+      session.dailyMode = false;
+      session.dailyDate = "";
+      session.dailyRng = null;
       return true;
     }
     return false;

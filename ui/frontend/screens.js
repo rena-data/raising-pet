@@ -13,8 +13,16 @@
 function renderStartScreen() {
   window._selectedAnimal = "hamster";
   window._selectedDifficulty = "normal";
+  window._dailyChallengeMode = Boolean(window._dailyChallengeMode);
   var saveCount = listLocalSaves().length;
   var continueLabel = saveCount > 0 ? "📂 이어하기 (" + saveCount + ")" : "📂 이어하기";
+  var todaySeed = typeof getDailyChallengeDate === "function" ? getDailyChallengeDate() : "";
+  var dailyBest = typeof loadDailyBest === "function" ? loadDailyBest(todaySeed) : null;
+  var dailyBestText = dailyBest
+    ? "🏆 오늘 최고 기록: " + dailyBest.best_age + "턴 (" + dailyBest.attempts + "회 도전)"
+    : "✨ 오늘 첫 도전을 시작해보세요!";
+  var isDailyOn = Boolean(window._dailyChallengeMode);
+  var startBtnLabel = isDailyOn ? "🗓️ 오늘의 챌린지 시작!" : "🎮 게임 시작!";
 
   /* floating paw particles */
   var paws = "";
@@ -73,6 +81,20 @@ function renderStartScreen() {
     +       '<div class="diff-card-emoji">💀</div><div class="diff-card-name">어려움</div><div class="diff-card-sub">킹받는 성장</div></div>'
     +   '</div>'
     + '</div>'
+    /* daily seeded challenge */
+    + '<div class="fc daily-challenge-card" id="dailyChallengeCard">'
+    +   '<button type="button" class="daily-toggle-btn' + (isDailyOn ? ' active' : '') + '" id="dailyToggleBtn" aria-pressed="' + (isDailyOn ? 'true' : 'false') + '" onclick="toggleDailyChallenge()">'
+    +     '<div class="daily-toggle-top">'
+    +       '<span class="daily-toggle-title">🗓️ 오늘의 챌린지</span>'
+    +       '<span class="daily-toggle-seed">' + escHtml(todaySeed) + '</span>'
+    +     '</div>'
+    +     '<div class="daily-toggle-sub">모든 플레이어가 같은 이벤트·스탯 순서로 생존 경쟁!</div>'
+    +     '<div class="daily-toggle-footer">'
+    +       '<span class="daily-toggle-best" id="dailyBestBadge">' + escHtml(dailyBestText) + '</span>'
+    +       '<span class="daily-toggle-state" id="dailyToggleState">' + (isDailyOn ? 'ON' : 'OFF') + '</span>'
+    +     '</div>'
+    +   '</button>'
+    + '</div>'
     /* demographics */
     + '<div class="fc fc-subtle">'
     +   '<div class="fc-label">📊 프로필 (선택)</div>'
@@ -91,7 +113,7 @@ function renderStartScreen() {
     + '</div>'
     /* buttons */
     + '<div class="start-actions">'
-    +   '<button class="sa-primary" onclick="onStartGame()">🎮 게임 시작!</button>'
+    +   '<button class="sa-primary" id="startPrimaryBtn" onclick="onStartGame()">' + startBtnLabel + '</button>'
     +   '<button class="sa-secondary" onclick="showSaveListModal(\'load_start\')">' + continueLabel + '</button>'
     + '</div>'
     + '<div class="start-sub-actions">'
@@ -120,6 +142,11 @@ function renderGameScreen(s) {
   const dH = dangerClass(h.hunger), dP = dangerClass(h.happiness), dC = dangerClass(h.cleanliness);
   const hasDanger = (h.hunger <= 15 || h.happiness <= 15 || h.cleanliness <= 15);
   const containerCls = "game-container" + (hasDanger ? " danger-screen" : "");
+  const isDaily = Boolean(s.daily_mode || h.daily_mode);
+  const dailyDate = s.daily_date || h.daily_date || "";
+  const dailyBadgeHtml = isDaily
+    ? ` <span class="daily-badge" title="오늘의 챌린지 ${escHtml(dailyDate)}">🗓️ DAILY</span>`
+    : "";
 
   return `
   <div class="${containerCls}" id="game-screen">
@@ -137,7 +164,7 @@ function renderGameScreen(s) {
     </div>
     <div class="cage-wrapper-outer">
       <div class="cage-wrapper">
-        <div class="cage-header"><span class="cage-name">${emoji} ${escHtml(h.name)}</span><span class="cage-meta">${getGrowthThresholds()[getGrowthStage(h.age)].emoji} ${getGrowthThresholds()[getGrowthStage(h.age)].label} &nbsp;|&nbsp; ${h.age}턴 &nbsp;|&nbsp; ${moodEmoji}</span></div>
+        <div class="cage-header"><span class="cage-name">${emoji} ${escHtml(h.name)}${dailyBadgeHtml}</span><span class="cage-meta">${getGrowthThresholds()[getGrowthStage(h.age)].emoji} ${getGrowthThresholds()[getGrowthStage(h.age)].label} &nbsp;|&nbsp; ${h.age}턴 &nbsp;|&nbsp; ${moodEmoji}</span></div>
         <div class="cage-svg-area">${buildAnimalSVG(animal, mood, h.age)}</div>
       </div>
     </div>
@@ -205,7 +232,7 @@ function generateStars(count) {
   return html;
 }
 
-function renderMemorialCard(h, deathReason, logs) {
+function renderMemorialCard(h, deathReason, logs, dailyInfo) {
   const animal = h.animal_type || "hamster";
   const emoji = ANIMAL_EMOJIS[animal] || "🐹";
   const animalName = ANIMAL_NAMES[animal] || "햄스터";
@@ -215,14 +242,20 @@ function renderMemorialCard(h, deathReason, logs) {
   const acts = countActions(logs);
   const now = new Date();
   const dateStr = now.getFullYear() + "." + String(now.getMonth()+1).padStart(2,"0") + "." + String(now.getDate()).padStart(2,"0");
+  const isDaily = Boolean((dailyInfo && dailyInfo.dailyMode) || h.daily_mode);
+  const dailyDate = String((dailyInfo && dailyInfo.dailyDate) || h.daily_date || "").trim();
+  const dailyBannerHtml = (isDaily && dailyDate)
+    ? `<div class="memorial-daily-badge">🗓️ [오늘의 챌린지 ${escHtml(dailyDate)}]</div>`
+    : "";
 
   const safeAge = Number(h.age) || 0;
   const speciesText = `${animalName} · ${stageLabel}`;
   const causeText = `${deathReason}(으)로 떠남`;
   return `
-  <div class="memorial-card" id="memorialCard" data-age="${safeAge}" data-title="${escHtml(title)}" data-animal="${escHtml(animal)}" data-name="${escHtml(h.name)}" data-species="${escHtml(speciesText)}" data-cause="${escHtml(causeText)}" data-date="${escHtml(dateStr)}">
+  <div class="memorial-card" id="memorialCard" data-age="${safeAge}" data-title="${escHtml(title)}" data-animal="${escHtml(animal)}" data-name="${escHtml(h.name)}" data-species="${escHtml(speciesText)}" data-cause="${escHtml(causeText)}" data-date="${escHtml(dateStr)}" data-daily-mode="${isDaily ? 'true' : 'false'}" data-daily-date="${escHtml(dailyDate)}">
     <div class="memorial-stars">${generateStars(25)}</div>
     <div class="memorial-header">In Loving Memory</div>
+    ${dailyBannerHtml}
     <div class="memorial-svg">${buildAnimalSVG(animal, "dead", safeAge)}</div>
     <div class="memorial-name">${emoji} ${escHtml(h.name)}</div>
     <div class="memorial-species">${escHtml(speciesText)}</div>
@@ -269,17 +302,21 @@ function _getShareData() {
   const ageNum = card.dataset.age || "0";
   const animalType = card.dataset.animal || "hamster";
   const dateStr = card.dataset.date || card.querySelector(".memorial-date")?.textContent || "";
+  const dailyMode = card.dataset.dailyMode === "true";
+  const dailyDate = card.dataset.dailyDate || "";
   const stats = card.querySelectorAll(".memorial-stat-val");
   const feedN = stats[0]?.textContent || "0";
   const playN = stats[1]?.textContent || "0";
   const cleanN = stats[2]?.textContent || "0";
   const shareUrl = window.location.href;
+  const dailyPrefix = (dailyMode && dailyDate) ? `[오늘의 챌린지 ${dailyDate}]\n` : "";
+  const dailyTag = (dailyMode && dailyDate) ? " #오늘의챌린지" : "";
 
-  const snsText = `🪦 ${name}\n칭호: ${title}\n${cause}\n${ageText}\n\n🍖${feedN} 🎾${playN} 🛁${cleanN}\n\n나는 ${ageNum}턴 버텼다. 너는 몇 턴?\n\n#킹받는펫키우기 #동물키우기챌린지`;
+  const snsText = `${dailyPrefix}🪦 ${name}\n칭호: ${title}\n${cause}\n${ageText}\n\n🍖${feedN} 🎾${playN} 🛁${cleanN}\n\n나는 ${ageNum}턴 버텼다. 너는 몇 턴?\n\n#킹받는펫키우기 #동물키우기챌린지${dailyTag}`;
 
-  const blogText = `🪦 추모합니다 — ${name}\n\n칭호: ${title}\n${cause}\n${ageText}\n\n🍖 밥 ${feedN}회 | 🎾 놀기 ${playN}회 | 🛁 씻기기 ${cleanN}회\n\n이 킹받는 게임에서 나는 ${ageNum}턴을 버텼습니다.\n몇 턴까지 살릴 수 있을까요? 도전해보세요!\n\n#킹받는펫키우기 #동물키우기챌린지 #다마고치`;
+  const blogText = `${dailyPrefix}🪦 추모합니다 — ${name}\n\n칭호: ${title}\n${cause}\n${ageText}\n\n🍖 밥 ${feedN}회 | 🎾 놀기 ${playN}회 | 🛁 씻기기 ${cleanN}회\n\n이 킹받는 게임에서 나는 ${ageNum}턴을 버텼습니다.\n몇 턴까지 살릴 수 있을까요? 도전해보세요!\n\n#킹받는펫키우기 #동물키우기챌린지 #다마고치${dailyTag}`;
 
-  return { name, rawName, species, title, cause, ageText, ageNum, animalType, dateStr, feedN, playN, cleanN, shareUrl, snsText, blogText };
+  return { name, rawName, species, title, cause, ageText, ageNum, animalType, dateStr, dailyMode, dailyDate, feedN, playN, cleanN, shareUrl, snsText, blogText };
 }
 
 function buildMemorialCardSvg(d) {
@@ -290,6 +327,11 @@ function buildMemorialCardSvg(d) {
   const safeCause = escHtml(data.cause || "");
   const safeAgeText = escHtml(data.ageText || ((Number(data.ageNum) || 0) + "턴의 짧은 생을 마감하다"));
   const safeDate = escHtml(data.dateStr || "");
+  const isDaily = Boolean(data.dailyMode && data.dailyDate);
+  const safeDailyLabel = isDaily ? escHtml(`[오늘의 챌린지 ${data.dailyDate}]`) : "";
+  const dailySvgTag = isDaily
+    ? `<text x="300" y="76" text-anchor="middle" fill="#FFD54F" font-size="14" font-weight="700" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">🗓️ ${safeDailyLabel}</text>`
+    : "";
   const feedN = escHtml(String(data.feedN != null ? data.feedN : 0));
   const playN = escHtml(String(data.playN != null ? data.playN : 0));
   const cleanN = escHtml(String(data.cleanN != null ? data.cleanN : 0));
@@ -328,7 +370,8 @@ function buildMemorialCardSvg(d) {
   <rect x="6" y="6" width="588" height="748" rx="24" fill="url(#memBg)" stroke="#E94560" stroke-width="4"/>
   <rect x="18" y="18" width="564" height="724" rx="18" fill="none" stroke="#E94560" stroke-opacity="0.25" stroke-width="1.5"/>
   ${starsSvg}
-  <text x="300" y="64" text-anchor="middle" fill="#E94560" font-size="18" font-weight="700" letter-spacing="4" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">IN LOVING MEMORY</text>
+  <text x="300" y="54" text-anchor="middle" fill="#E94560" font-size="18" font-weight="700" letter-spacing="4" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">IN LOVING MEMORY</text>
+  ${dailySvgTag}
   <rect x="188" y="84" width="224" height="238" rx="18" fill="#0B132B" fill-opacity="0.45" stroke="#E94560" stroke-opacity="0.3" stroke-width="1.5"/>
   ${petArtSvg}
   <text x="300" y="368" text-anchor="middle" fill="#F0E6D3" font-size="32" font-weight="800" font-family="-apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif">${safeName}</text>
@@ -438,9 +481,13 @@ function renderGameOverScreen(s) {
   const h = s.hamster;
   const animal = h.animal_type || "hamster";
   const quote = getRandomQuote();
+  const dailyInfo = {
+    dailyMode: Boolean(s.daily_mode || (h && h.daily_mode)),
+    dailyDate: s.daily_date || (h && h.daily_date) || "",
+  };
   return `
   <div class="game-container gameover-screen">
-    ${renderMemorialCard(h, s.death_reason, s.logs)}
+    ${renderMemorialCard(h, s.death_reason, s.logs, dailyInfo)}
     <div class="rage-quote-box">
       <div class="rage-quote-text">${escHtml(quote.text)}</div>
       <div class="rage-quote-sub">${escHtml(quote.sub)}</div>
