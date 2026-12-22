@@ -161,6 +161,10 @@ function selectAnimal(animal) {
 }
 
 function selectDifficulty(diff) {
+  if (window._dailyChallengeMode && diff !== "normal") {
+    showToast("🗓️ 오늘의 챌린지는 공정한 경쟁을 위해 보통 난이도로 고정됩니다!");
+    diff = "normal";
+  }
   window._selectedDifficulty = diff;
   window._currentDifficulty = diff;
   var cards = document.querySelectorAll(".diff-card");
@@ -172,6 +176,9 @@ function selectDifficulty(diff) {
 function toggleDailyChallenge() {
   window._dailyChallengeMode = !window._dailyChallengeMode;
   var isDaily = Boolean(window._dailyChallengeMode);
+  if (isDaily) {
+    selectDifficulty("normal");
+  }
   var btn = document.getElementById("dailyToggleBtn");
   if (btn) {
     btn.classList.toggle("active", isDaily);
@@ -193,9 +200,9 @@ function onStartGame() {
     return;
   }
   var animal_type = window._selectedAnimal || "hamster";
-  var difficulty = window._selectedDifficulty || "normal";
-  window._currentDifficulty = difficulty;
   var dailyMode = Boolean(window._dailyChallengeMode);
+  var difficulty = dailyMode ? "normal" : (window._selectedDifficulty || "normal");
+  window._currentDifficulty = difficulty;
   var dailyDate = dailyMode && typeof getDailyChallengeDate === "function" ? getDailyChallengeDate() : "";
   window._dailyChallengeDate = dailyDate;
   var ageSel = document.getElementById("ageSelect");

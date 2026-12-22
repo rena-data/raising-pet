@@ -88,7 +88,7 @@ function renderStartScreen() {
     +       '<span class="daily-toggle-title">🗓️ 오늘의 챌린지</span>'
     +       '<span class="daily-toggle-seed">' + escHtml(todaySeed) + '</span>'
     +     '</div>'
-    +     '<div class="daily-toggle-sub">모든 플레이어가 같은 이벤트·스탯 순서로 생존 경쟁!</div>'
+    +     '<div class="daily-toggle-sub">보통 난이도 고정 · 모든 플레이어가 같은 이벤트·스탯 순서로 생존 경쟁!</div>'
     +     '<div class="daily-toggle-footer">'
     +       '<span class="daily-toggle-best" id="dailyBestBadge">' + escHtml(dailyBestText) + '</span>'
     +       '<span class="daily-toggle-state" id="dailyToggleState">' + (isDailyOn ? 'ON' : 'OFF') + '</span>'

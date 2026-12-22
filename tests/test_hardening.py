@@ -16,6 +16,8 @@ from game.models import (
     STAT_MIN,
     Hamster,
     HamsterState,
+    create_daily_rng,
+    hash_date_seed,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -702,10 +704,121 @@ def test_python_hamster_daily_seeded_determinism():
         != (h_other.hunger, h_other.happiness, h_other.cleanliness, events_other)
     )
 
-    # 직렬화/역직렬화 보존 확인
-    restored = Hamster.from_dict(h1.to_dict())
+    # 직렬화/역직렬화 보존 및 RNG 위치 연속성 확인
+    snap = h1.to_dict()
+    assert snap["daily_mode"] is True
+    assert snap["daily_date"] == "2026-12-22"
+    assert isinstance(snap["daily_rng_state"], int)
+
+    restored = Hamster.from_dict(snap)
     assert restored.daily_mode is True
     assert restored.daily_date == "2026-12-22"
+    assert restored.daily_rng_state == h1.daily_rng_state
+
+    # 이어하기(restored) vs 중단 없는 진행(h1) 비교 -> 이후 턴도 완전히 동일해야 함
+    for act in ["clean", "feed", "play", "clean", "feed"]:
+        _, ev_cont = perform_action(h1, act)
+        _, ev_rest = perform_action(restored, act)
+        assert ev_cont == ev_rest
+    assert (h1.hunger, h1.happiness, h1.cleanliness, h1.age) == (
+        restored.hunger,
+        restored.happiness,
+        restored.cleanliness,
+        restored.age,
+    )
+
+    # 일일 챌린지 난이도 정규화(normal 고정) 확인
+    h_hard = Hamster("도전자C", animal_type="dog", difficulty="hard", daily_date="2026-12-22")
+    h_easy = Hamster("도전자D", animal_type="dog", difficulty="easy", daily_date="2026-12-22")
+    assert h_hard.difficulty == "normal"
+    assert h_easy.difficulty == "normal"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_daily_prng_bit_exact_python_js_parity_restore_and_cache_bump():
+    """Python과 JS의 일일 PRNG 비트 단위 일치, JS 세이브 복원 RNG 연속성, 난이도 고정, SW 캐시 버전을 검증."""
+    # 1) PWA SW 캐시 버전 갱신 확인 (v1 무효화)
+    sw_code = (DOCS_DIR / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "raising-pet-v2"' in sw_code
+
+    # 2) Python vs JS Mulberry32 / FNV-1a 비트 단위 일치 검증
+    dates = ["2026-12-22", "2026-01-01", "2030-07-04"]
+    py_expected = {}
+    for d in dates:
+        rng = create_daily_rng(d)
+        py_expected[d] = {
+            "hash": hash_date_seed(f"raising-pet-daily:{d}"),
+            "seq": [rng.random() for _ in range(15)],
+            "end_state": rng.state,
+        }
+
+    script = f"""
+    const fs = require("fs");
+    const vm = require("vm");
+    const assert = require("assert");
+
+    const ctx = {{ window: {{}}, localStorage: {{ getItem: () => null, setItem: () => {{}}, removeItem: () => {{}}, length: 0 }} }};
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "constants.js"))}, "utf8"), ctx);
+
+    const pyExpected = {json.dumps(py_expected)};
+    for (const [d, exp] of Object.entries(pyExpected)) {{
+      assert.strictEqual(ctx.hashDateSeed("raising-pet-daily:" + d), exp.hash);
+      const rng = ctx.createDailyRng(d);
+      const seq = Array.from({{ length: 15 }}, () => rng());
+      assert.deepStrictEqual(seq, exp.seq);
+      assert.strictEqual(rng.getState(), exp.end_state);
+    }}
+
+    // 3) engine.js: 난이도 normal 강제 & 세이브/복원 시 RNG 위치 연속성 검증
+    const engine = require({json.dumps(str(DOCS_DIR / "engine.js"))});
+    const uninterrupted = engine.createSession();
+    const split = engine.createSession();
+
+    engine.handleSessionAction(uninterrupted, {{ action: "start", name: "콩이", animal_type: "hamster", difficulty: "hard", daily_mode: true, daily_date: "2026-12-22" }});
+    engine.handleSessionAction(split, {{ action: "start", name: "콩이", animal_type: "hamster", difficulty: "easy", daily_mode: true, daily_date: "2026-12-22" }});
+    assert.strictEqual(uninterrupted.hamster.difficulty, "normal");
+    assert.strictEqual(split.hamster.difficulty, "normal");
+
+    const firstHalf = ["feed", "play", "clean", "feed"];
+    const secondHalf = ["play", "clean", "feed", "play", "clean"];
+    for (const a of firstHalf) {{
+      engine.handleSessionAction(uninterrupted, {{ action: a }});
+      engine.handleSessionAction(split, {{ action: a }});
+    }}
+
+    // split 세션 저장 -> migrateSaveData 통과 -> 새 세션에 복원
+    const savedState = engine.buildGameState(split);
+    const migrated = ctx.migrateSaveData({{
+      hamster: savedState.hamster,
+      logs: savedState.logs,
+      inventory: savedState.inventory,
+      save_meta: savedState.save_meta,
+    }});
+    assert.strictEqual(migrated.hamster.difficulty, "normal");
+    assert.strictEqual(migrated.hamster.daily_mode, true);
+    assert.strictEqual(migrated.hamster.daily_rng_state, savedState.hamster.daily_rng_state);
+
+    const restored = engine.createSession();
+    engine.handleSessionAction(restored, {{ action: "restore", save_data: migrated }});
+
+    for (const a of secondHalf) {{
+      engine.handleSessionAction(uninterrupted, {{ action: a }});
+      engine.handleSessionAction(restored, {{ action: a }});
+    }}
+
+    const gsUnint = engine.buildGameState(uninterrupted);
+    const gsRest = engine.buildGameState(restored);
+    assert.strictEqual(gsUnint.hamster.hunger, gsRest.hamster.hunger);
+    assert.strictEqual(gsUnint.hamster.happiness, gsRest.hamster.happiness);
+    assert.strictEqual(gsUnint.hamster.cleanliness, gsRest.hamster.cleanliness);
+    assert.strictEqual(gsUnint.hamster.age, gsRest.hamster.age);
+    assert.strictEqual(gsUnint.hamster.daily_rng_state, gsRest.hamster.daily_rng_state);
+    console.log("DAILY_PARITY_RESTORE_OK");
+    """
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert "DAILY_PARITY_RESTORE_OK" in run.stdout
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")

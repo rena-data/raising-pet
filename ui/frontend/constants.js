@@ -290,6 +290,16 @@ function migrateSaveData(data) {
   var dailyDate = (typeof raw.daily_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.daily_date.trim()))
     ? raw.daily_date.trim() : "";
   var dailyMode = Boolean(raw.daily_mode && dailyDate);
+  var rawRngState = raw.daily_rng_state;
+  var dailyRngState = (
+    dailyMode &&
+    rawRngState !== null &&
+    rawRngState !== undefined &&
+    rawRngState !== "" &&
+    typeof rawRngState !== "boolean" &&
+    Number.isFinite(Number(rawRngState))
+  ) ? (Number(rawRngState) >>> 0) : null;
+  if (dailyMode) difficulty = "normal";
 
   return {
     hamster: {
@@ -305,6 +315,7 @@ function migrateSaveData(data) {
       consecutive_count: consec,
       daily_mode: dailyMode,
       daily_date: dailyDate,
+      daily_rng_state: dailyRngState,
     },
     logs: Array.isArray(data.logs) ? data.logs.map(String) : [],
     inventory: (data.inventory && typeof data.inventory === "object" && !Array.isArray(data.inventory))
@@ -628,15 +639,28 @@ function hashDateSeed(seedStr) {
 
 function mulberry32(seed) {
   var a = seed >>> 0;
-  return function() {
+  var rng = function() {
     a = (a + 0x6D2B79F5) >>> 0;
     var t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  rng.getState = function() {
+    return a >>> 0;
+  };
+  return rng;
 }
 
-function createDailyRng(dateStr) {
+function createDailyRng(dateStr, initialState) {
+  if (
+    initialState !== null &&
+    initialState !== undefined &&
+    initialState !== "" &&
+    typeof initialState !== "boolean" &&
+    Number.isFinite(Number(initialState))
+  ) {
+    return mulberry32(Number(initialState) >>> 0);
+  }
   var key = (typeof dateStr === "string" && dateStr.trim()) ? dateStr.trim() : getDailyChallengeDate();
   return mulberry32(hashDateSeed("raising-pet-daily:" + key));
 }

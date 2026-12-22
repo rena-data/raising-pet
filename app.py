@@ -119,9 +119,9 @@ def handle_action(result: dict) -> bool:
     if action == "start":
         name = result.get("name", "").strip()
         animal_type = result.get("animal_type", "hamster")
-        difficulty = result.get("difficulty", "normal")
         daily_mode = bool(result.get("daily_mode", False))
         daily_date = str(result.get("daily_date", "")).strip() if daily_mode else ""
+        difficulty = "normal" if (daily_mode and daily_date) else result.get("difficulty", "normal")
         age_range = result.get("age_range", "")
         gender = result.get("gender", "")
         if name:

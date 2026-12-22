@@ -67,31 +67,57 @@
     );
   }
 
-  function _createSeededRng(dateStr) {
+  function _normalizeRngState(val) {
+    if (val === null || val === undefined || val === "" || typeof val === "boolean") {
+      return null;
+    }
+    var n = Number(val);
+    if (!Number.isFinite(n)) return null;
+    return n >>> 0;
+  }
+
+  function _createSeededRng(dateStr, initialState) {
+    var cleanState = _normalizeRngState(initialState);
     if (typeof root.createDailyRng === "function") {
-      return root.createDailyRng(dateStr);
+      return root.createDailyRng(dateStr, cleanState);
     }
-    var str = "raising-pet-daily:" + String(dateStr || "");
-    var h = 2166136261 >>> 0;
-    for (var i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619) >>> 0;
+    var seed;
+    if (cleanState !== null) {
+      seed = cleanState;
+    } else {
+      var str = "raising-pet-daily:" + String(dateStr || "");
+      var h = 2166136261 >>> 0;
+      for (var i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      seed = h >>> 0;
     }
-    var a = h >>> 0;
-    return function () {
+    var a = seed >>> 0;
+    var rng = function () {
       a = (a + 0x6d2b79f5) >>> 0;
       var t = Math.imul(a ^ (a >>> 15), 1 | a);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    rng.getState = function () {
+      return a >>> 0;
+    };
+    return rng;
   }
 
-  function createPet(name, animalType, difficulty, dailyDate) {
+  function createPet(name, animalType, difficulty, dailyDate, dailyRngState) {
     var cleanDailyDate = _normalizeDailyDate(dailyDate);
+    var isDaily = Boolean(cleanDailyDate);
+    var normalizedDiff = isDaily
+      ? "normal"
+      : VALID_DIFFICULTIES.indexOf(difficulty) >= 0
+      ? difficulty
+      : "normal";
     return {
       name: String(name),
       animal_type: VALID_ANIMALS.indexOf(animalType) >= 0 ? animalType : "hamster",
-      difficulty: VALID_DIFFICULTIES.indexOf(difficulty) >= 0 ? difficulty : "normal",
+      difficulty: normalizedDiff,
       hunger: INITIAL_STAT,
       happiness: INITIAL_STAT,
       cleanliness: INITIAL_STAT,
@@ -99,8 +125,9 @@
       is_alive: true,
       last_action: "",
       consecutive_count: 0,
-      daily_mode: Boolean(cleanDailyDate),
+      daily_mode: isDaily,
       daily_date: cleanDailyDate,
+      daily_rng_state: isDaily ? _normalizeRngState(dailyRngState) : null,
     };
   }
 
@@ -109,7 +136,8 @@
     var name = typeof data.name === "string" ? data.name.trim() : "";
     if (!name) throw new Error("hamster name must be a non-empty string");
     var restoredDailyDate = data.daily_mode ? _normalizeDailyDate(data.daily_date) : "";
-    var pet = createPet(name, data.animal_type, data.difficulty, restoredDailyDate);
+    var restoredRngState = restoredDailyDate ? _normalizeRngState(data.daily_rng_state) : null;
+    var pet = createPet(name, data.animal_type, data.difficulty, restoredDailyDate, restoredRngState);
     pet.hunger = clampStat(Number.isFinite(Number(data.hunger)) ? Number(data.hunger) : INITIAL_STAT);
     pet.happiness = clampStat(Number.isFinite(Number(data.happiness)) ? Number(data.happiness) : INITIAL_STAT);
     pet.cleanliness = clampStat(Number.isFinite(Number(data.cleanliness)) ? Number(data.cleanliness) : INITIAL_STAT);
@@ -303,6 +331,9 @@
 
     var effectiveRng = rng || (session.dailyMode && session.dailyRng ? session.dailyRng : null);
     var msg = tickPet(pet, elapsedMinutes, effectiveRng);
+    if (session.dailyMode && session.dailyRng && typeof session.dailyRng.getState === "function") {
+      pet.daily_rng_state = session.dailyRng.getState();
+    }
     if (msg) session.logs.push(msg);
     if (!checkAlive(pet)) {
       session.logs.push("😭 " + pet.name + "이(가) " + getDeathReason(pet) + "(으)로 쓰러졌어요... 게임 오버!");
@@ -326,6 +357,9 @@
     }
 
     var pet = session.hamster;
+    if (session.dailyMode && session.dailyRng && typeof session.dailyRng.getState === "function") {
+      pet.daily_rng_state = session.dailyRng.getState();
+    }
     var state = {
       hamster: Object.assign({}, pet),
       mood: getMoodKey(pet),
@@ -362,11 +396,16 @@
       session.dailyMode = isDaily;
       session.dailyDate = dailyDate;
       session.dailyRng = isDaily ? _createSeededRng(dailyDate) : null;
+      var initialRngState =
+        session.dailyRng && typeof session.dailyRng.getState === "function"
+          ? session.dailyRng.getState()
+          : null;
       session.hamster = createPet(
         name,
         payload.animal_type || "hamster",
-        payload.difficulty || "normal",
-        dailyDate
+        isDaily ? "normal" : payload.difficulty || "normal",
+        dailyDate,
+        initialRngState
       );
       session.gameStarted = true;
       session.lastTickTime = Date.now() / 1000;
@@ -383,7 +422,12 @@
         session.hamster = restored;
         session.dailyMode = Boolean(restored.daily_mode && restored.daily_date);
         session.dailyDate = restored.daily_date || "";
-        session.dailyRng = session.dailyMode ? _createSeededRng(session.dailyDate) : null;
+        session.dailyRng = session.dailyMode
+          ? _createSeededRng(session.dailyDate, restored.daily_rng_state)
+          : null;
+        if (session.dailyRng && typeof session.dailyRng.getState === "function") {
+          restored.daily_rng_state = session.dailyRng.getState();
+        }
         session.logs = Array.isArray(data.logs) ? data.logs.slice() : [];
         session.lastTickTime = Date.now() / 1000;
         session.inventory = data.inventory || {};
@@ -400,6 +444,9 @@
       if (session.hamster && session.hamster.is_alive) {
         var effectiveRng = rng || (session.dailyMode && session.dailyRng ? session.dailyRng : null);
         var res = performAction(session.hamster, action, effectiveRng);
+        if (session.dailyMode && session.dailyRng && typeof session.dailyRng.getState === "function") {
+          session.hamster.daily_rng_state = session.dailyRng.getState();
+        }
         session.logs = session.logs.concat(res.logs);
         if (res.eventMsg) session.toast = res.eventMsg;
         return true;
