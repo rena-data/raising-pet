@@ -39,10 +39,51 @@ TITLES = [
 
 # ── 성장 단계별 감소 배율 ────────────────────────────────
 GROWTH_DECAY_MULT = {
-    "baby": 0.8,
-    "child": 1.0,
-    "teen": 1.3,
-    "adult": 1.6,
+    "baby": 0.75,
+    "child": 0.95,
+    "teen": 1.2,
+    "adult": 1.4,
+}
+HARD_ADULT_DECAY_MULT = 1.6
+
+# ── 난이도별 밸런스 설정 ─────────────────────────────────
+DIFFICULTY_DECAY_MULT = {
+    "easy": 0.72,
+    "normal": 0.90,
+    "hard": 1.0,
+}
+
+DIFFICULTY_FATIGUE = {
+    "easy": (1.0, 0.85, 0.65),
+    "normal": (1.0, 0.7, 0.4),
+    "hard": (1.0, 0.7, 0.4),
+}
+
+DIFFICULTY_CASCADE = {
+    "easy": (20, 1.25),
+    "normal": (30, 1.5),
+    "hard": (30, 1.5),
+}
+
+DIFFICULTY_EVENT_CHANCES = {
+    "easy": {
+        "baby": (0.18, 0.10),
+        "child": (0.18, 0.15),
+        "teen": (0.18, 0.20),
+        "adult": (0.18, 0.25),
+    },
+    "normal": {
+        "baby": (0.15, 0.12),
+        "child": (0.15, 0.20),
+        "teen": (0.15, 0.28),
+        "adult": (0.15, 0.35),
+    },
+    "hard": {
+        "baby": (0.15, 0.15),
+        "child": (0.15, 0.25),
+        "teen": (0.15, 0.35),
+        "adult": (0.15, 0.45),
+    },
 }
 
 # ── 난이도별 성장 단계 기준 ──────────────────────────────
@@ -182,19 +223,20 @@ class Hamster:
         return "adult"
 
     def _get_fatigue_multiplier(self, action: str) -> float:
-        """연속 같은 액션 시 효과 감소"""
+        """연속 같은 액션 시 효과 감소 (난이도별 피로도 차등 적용)"""
         if action == self.last_action:
             self.consecutive_count += 1
         else:
             self.consecutive_count = 0
         self.last_action = action
 
+        tiers = DIFFICULTY_FATIGUE.get(self.difficulty, DIFFICULTY_FATIGUE["normal"])
         if self.consecutive_count <= 0:
-            return 1.0
+            return tiers[0]
         elif self.consecutive_count == 1:
-            return 0.7
+            return tiers[1]
         else:
-            return 0.4
+            return tiers[2]
 
     # ── 액션 ──────────────────────────────────────────────
 
@@ -247,23 +289,32 @@ class Hamster:
 
         base_decay = TICK_DECAY * minutes
 
-        # 성장 단계별 배율
+        # 성장 단계별 & 난이도별 배율
         stage = self._get_growth_stage()
-        stage_mult = GROWTH_DECAY_MULT.get(stage, 1.0)
+        stage_mult = (
+            HARD_ADULT_DECAY_MULT
+            if self.difficulty == "hard" and stage == "adult"
+            else GROWTH_DECAY_MULT.get(stage, 1.0)
+        )
+        diff_mult = DIFFICULTY_DECAY_MULT.get(self.difficulty, 0.90)
+        decay_base = base_decay * stage_mult * diff_mult
 
         # 각 스탯별 독립적 랜덤 감소 (±30% 편차)
         rng = self._rng if self._rng is not None else random
-        h_decay = round(base_decay * stage_mult * rng.uniform(0.7, 1.3))
-        p_decay = round(base_decay * stage_mult * rng.uniform(0.7, 1.3))
-        c_decay = round(base_decay * stage_mult * rng.uniform(0.7, 1.3))
+        h_decay = round(decay_base * rng.uniform(0.7, 1.3))
+        p_decay = round(decay_base * rng.uniform(0.7, 1.3))
+        c_decay = round(decay_base * rng.uniform(0.7, 1.3))
 
-        # 스탯 간 상호작용: 하나가 낮으면 연쇄 감소
-        if self.cleanliness <= 30:
-            p_decay = round(p_decay * 1.5)
-        if self.happiness <= 30:
-            h_decay = round(h_decay * 1.5)
-        if self.hunger <= 30:
-            c_decay = round(c_decay * 1.5)
+        # 스탯 간 상호작용: 하나가 낮으면 연쇄 감소 (난이도별 임계치/배율 적용)
+        cascade_threshold, cascade_mult = DIFFICULTY_CASCADE.get(
+            self.difficulty, DIFFICULTY_CASCADE["normal"]
+        )
+        if self.cleanliness <= cascade_threshold:
+            p_decay = round(p_decay * cascade_mult)
+        if self.happiness <= cascade_threshold:
+            h_decay = round(h_decay * cascade_mult)
+        if self.hunger <= cascade_threshold:
+            c_decay = round(c_decay * cascade_mult)
 
         self.hunger = max(STAT_MIN, self.hunger - h_decay)
         self.happiness = max(STAT_MIN, self.happiness - p_decay)
@@ -293,12 +344,10 @@ class Hamster:
             return None
 
         stage = self._get_growth_stage()
-        pos_chance, neg_chance = {
-            "baby": (0.15, 0.15),
-            "child": (0.15, 0.25),
-            "teen": (0.15, 0.35),
-            "adult": (0.15, 0.45),
-        }.get(stage, (0.15, 0.25))
+        diff_chances = DIFFICULTY_EVENT_CHANCES.get(
+            self.difficulty, DIFFICULTY_EVENT_CHANCES["normal"]
+        )
+        pos_chance, neg_chance = diff_chances.get(stage, (0.15, 0.20))
 
         rng = self._rng if self._rng is not None else random
         roll = rng.random()

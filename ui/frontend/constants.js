@@ -155,13 +155,16 @@ function getTitle(age) {
 /* ══════════════════════════════════════════════════════
    DECAY CONSTANT (growth-stage aware)
    ══════════════════════════════════════════════════════ */
-const GROWTH_DECAY_MULT = { baby: 0.8, child: 1.0, teen: 1.3, adult: 1.6 };
+const GROWTH_DECAY_MULT = { baby: 0.75, child: 0.95, teen: 1.2, adult: 1.4 };
+const DIFFICULTY_DECAY_MULT = { easy: 0.72, normal: 0.90, hard: 1.0 };
 const DECAY_PER_SEC = 7 / 60;  /* base: 7 per minute */
 
 function getDecayPerSec(age) {
+  var diff = window._currentDifficulty || "normal";
   var stage = getGrowthStage(age);
-  var mult = GROWTH_DECAY_MULT[stage] || 1.0;
-  return (7 * mult) / 60;
+  var stageMult = (diff === "hard" && stage === "adult") ? 1.6 : (GROWTH_DECAY_MULT[stage] || 1.0);
+  var diffMult = DIFFICULTY_DECAY_MULT[diff] || 0.90;
+  return (7 * stageMult * diffMult) / 60;
 }
 
 /* ══════════════════════════════════════════════════════
