@@ -1584,6 +1584,115 @@ body {
 }
 
 /* ══════════════════════════════════════════════════════
+   DAILY SEEDED CHALLENGE (오늘의 챌린지)
+   ══════════════════════════════════════════════════════ */
+.daily-challenge-card {
+  padding: 0;
+  overflow: hidden;
+  border-color: #E2C799;
+  background: linear-gradient(135deg, #FFFDF5, #FFF4DE);
+}
+.daily-toggle-btn {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  cursor: pointer;
+  font-family: inherit;
+  color: #3A2A1A;
+  transition: all 0.2s ease;
+}
+.daily-toggle-btn:hover {
+  background: rgba(255, 215, 130, 0.18);
+}
+.daily-toggle-btn.active {
+  background: linear-gradient(135deg, #FFF3CC, #FFE4A3);
+  border-color: #D98A1C;
+  box-shadow: 0 3px 12px rgba(217, 138, 28, 0.22);
+}
+.daily-toggle-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.daily-toggle-title {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #6E4312;
+}
+.daily-toggle-seed {
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #8A5A1A;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid #E5C893;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.daily-toggle-sub {
+  font-size: 0.78rem;
+  color: #7D6344;
+  margin-top: 5px;
+}
+.daily-toggle-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.daily-toggle-best {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #8B571A;
+}
+.daily-toggle-state {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #E8DEC8;
+  color: #6B5B4A;
+}
+.daily-toggle-btn.active .daily-toggle-state {
+  background: #D97706;
+  color: #FFFFFF;
+}
+.daily-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  vertical-align: middle;
+  color: #FFF8E1;
+  background: rgba(217, 119, 6, 0.88);
+  border: 1px solid rgba(255, 224, 130, 0.7);
+  border-radius: 999px;
+  text-shadow: none;
+}
+.memorial-daily-badge {
+  display: inline-block;
+  margin: -6px auto 12px;
+  padding: 4px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #FFD54F;
+  background: rgba(255, 213, 79, 0.12);
+  border: 1px solid rgba(255, 213, 79, 0.35);
+  border-radius: 999px;
+  letter-spacing: 0.4px;
+}
+
+/* ══════════════════════════════════════════════════════
    MOBILE BOTTOM STICKY ACTION BAR (<= 600px)
    ══════════════════════════════════════════════════════ */
 @media (max-width: 600px) {

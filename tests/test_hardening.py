@@ -16,6 +16,8 @@ from game.models import (
     STAT_MIN,
     Hamster,
     HamsterState,
+    create_daily_rng,
+    hash_date_seed,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -665,3 +667,331 @@ def test_leaderboard_storage_sorting_capping_recovery_and_xss():
     run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
     assert run.returncode == 0, run.stderr
     assert "PWA_LEADERBOARD_OK" in run.stdout
+
+
+# ═══════════════════════════════════════════════════════
+# 6. 오늘의 챌린지 (Daily Seeded Run) 결정성 & UI/XSS 검증
+# ═══════════════════════════════════════════════════════
+
+
+def test_python_hamster_daily_seeded_determinism():
+    """동일한 daily_date 시드를 가진 두 펫은 동일한 액션 시퀀스에서 정확히 같은 결과를 낸다."""
+    h1 = Hamster("도전자A", animal_type="cat", difficulty="normal", daily_date="2026-12-22")
+    h2 = Hamster("도전자B", animal_type="cat", difficulty="normal", daily_date="2026-12-22")
+    h_other = Hamster("다른날", animal_type="cat", difficulty="normal", daily_date="2026-12-23")
+
+    actions = ["feed", "play", "clean", "feed", "play", "clean", "feed", "play"]
+    events1, events2, events_other = [], [], []
+    for act in actions:
+        _, ev1 = perform_action(h1, act)
+        _, ev2 = perform_action(h2, act)
+        _, ev3 = perform_action(h_other, act)
+        events1.append(ev1)
+        events2.append(ev2)
+        events_other.append(ev3)
+
+    assert h1.daily_mode is True
+    assert h1.daily_date == "2026-12-22"
+    assert (h1.hunger, h1.happiness, h1.cleanliness, h1.age) == (
+        h2.hunger,
+        h2.happiness,
+        h2.cleanliness,
+        h2.age,
+    )
+    assert events1 == events2
+    assert (
+        (h1.hunger, h1.happiness, h1.cleanliness, events1)
+        != (h_other.hunger, h_other.happiness, h_other.cleanliness, events_other)
+    )
+
+    # 직렬화/역직렬화 보존 및 RNG 위치 연속성 확인
+    snap = h1.to_dict()
+    assert snap["daily_mode"] is True
+    assert snap["daily_date"] == "2026-12-22"
+    assert isinstance(snap["daily_rng_state"], int)
+
+    restored = Hamster.from_dict(snap)
+    assert restored.daily_mode is True
+    assert restored.daily_date == "2026-12-22"
+    assert restored.daily_rng_state == h1.daily_rng_state
+
+    # 이어하기(restored) vs 중단 없는 진행(h1) 비교 -> 이후 턴도 완전히 동일해야 함
+    for act in ["clean", "feed", "play", "clean", "feed"]:
+        _, ev_cont = perform_action(h1, act)
+        _, ev_rest = perform_action(restored, act)
+        assert ev_cont == ev_rest
+    assert (h1.hunger, h1.happiness, h1.cleanliness, h1.age) == (
+        restored.hunger,
+        restored.happiness,
+        restored.cleanliness,
+        restored.age,
+    )
+
+    # 일일 챌린지 난이도 정규화(normal 고정) 확인
+    h_hard = Hamster("도전자C", animal_type="dog", difficulty="hard", daily_date="2026-12-22")
+    h_easy = Hamster("도전자D", animal_type="dog", difficulty="easy", daily_date="2026-12-22")
+    assert h_hard.difficulty == "normal"
+    assert h_easy.difficulty == "normal"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_daily_prng_bit_exact_python_js_parity_restore_and_cache_bump():
+    """Python과 JS의 일일 PRNG 비트 단위 일치, JS 세이브 복원 RNG 연속성, 난이도 고정, SW 캐시 버전을 검증."""
+    # 1) PWA SW 캐시 버전 갱신 확인 (v1 무효화)
+    sw_code = (DOCS_DIR / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "raising-pet-v2"' in sw_code
+
+    # 2) Python vs JS Mulberry32 / FNV-1a 비트 단위 일치 검증
+    dates = ["2026-12-22", "2026-01-01", "2030-07-04"]
+    py_expected = {}
+    for d in dates:
+        rng = create_daily_rng(d)
+        py_expected[d] = {
+            "hash": hash_date_seed(f"raising-pet-daily:{d}"),
+            "seq": [rng.random() for _ in range(15)],
+            "end_state": rng.state,
+        }
+
+    script = f"""
+    const fs = require("fs");
+    const vm = require("vm");
+    const assert = require("assert");
+
+    const ctx = {{ window: {{}}, localStorage: {{ getItem: () => null, setItem: () => {{}}, removeItem: () => {{}}, length: 0 }} }};
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "constants.js"))}, "utf8"), ctx);
+
+    const pyExpected = {json.dumps(py_expected)};
+    for (const [d, exp] of Object.entries(pyExpected)) {{
+      assert.strictEqual(ctx.hashDateSeed("raising-pet-daily:" + d), exp.hash);
+      const rng = ctx.createDailyRng(d);
+      const seq = Array.from({{ length: 15 }}, () => rng());
+      assert.deepStrictEqual(seq, exp.seq);
+      assert.strictEqual(rng.getState(), exp.end_state);
+    }}
+
+    // 3) engine.js: 난이도 normal 강제 & 세이브/복원 시 RNG 위치 연속성 검증
+    const engine = require({json.dumps(str(DOCS_DIR / "engine.js"))});
+    const uninterrupted = engine.createSession();
+    const split = engine.createSession();
+
+    engine.handleSessionAction(uninterrupted, {{ action: "start", name: "콩이", animal_type: "hamster", difficulty: "hard", daily_mode: true, daily_date: "2026-12-22" }});
+    engine.handleSessionAction(split, {{ action: "start", name: "콩이", animal_type: "hamster", difficulty: "easy", daily_mode: true, daily_date: "2026-12-22" }});
+    assert.strictEqual(uninterrupted.hamster.difficulty, "normal");
+    assert.strictEqual(split.hamster.difficulty, "normal");
+
+    const firstHalf = ["feed", "play", "clean", "feed"];
+    const secondHalf = ["play", "clean", "feed", "play", "clean"];
+    for (const a of firstHalf) {{
+      engine.handleSessionAction(uninterrupted, {{ action: a }});
+      engine.handleSessionAction(split, {{ action: a }});
+    }}
+
+    // split 세션 저장 -> migrateSaveData 통과 -> 새 세션에 복원
+    const savedState = engine.buildGameState(split);
+    const migrated = ctx.migrateSaveData({{
+      hamster: savedState.hamster,
+      logs: savedState.logs,
+      inventory: savedState.inventory,
+      save_meta: savedState.save_meta,
+    }});
+    assert.strictEqual(migrated.hamster.difficulty, "normal");
+    assert.strictEqual(migrated.hamster.daily_mode, true);
+    assert.strictEqual(migrated.hamster.daily_rng_state, savedState.hamster.daily_rng_state);
+
+    const restored = engine.createSession();
+    engine.handleSessionAction(restored, {{ action: "restore", save_data: migrated }});
+
+    for (const a of secondHalf) {{
+      engine.handleSessionAction(uninterrupted, {{ action: a }});
+      engine.handleSessionAction(restored, {{ action: a }});
+    }}
+
+    const gsUnint = engine.buildGameState(uninterrupted);
+    const gsRest = engine.buildGameState(restored);
+    assert.strictEqual(gsUnint.hamster.hunger, gsRest.hamster.hunger);
+    assert.strictEqual(gsUnint.hamster.happiness, gsRest.hamster.happiness);
+    assert.strictEqual(gsUnint.hamster.cleanliness, gsRest.hamster.cleanliness);
+    assert.strictEqual(gsUnint.hamster.age, gsRest.hamster.age);
+    assert.strictEqual(gsUnint.hamster.daily_rng_state, gsRest.hamster.daily_rng_state);
+    console.log("DAILY_PARITY_RESTORE_OK");
+    """
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert "DAILY_PARITY_RESTORE_OK" in run.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_daily_seeded_challenge_prng_engine_ui_and_xss():
+    script = f"""
+    const fs = require("fs");
+    const vm = require("vm");
+    const assert = require("assert");
+
+    const store = new Map();
+    const mockStorage = {{
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+      key: (i) => Array.from(store.keys())[i] ?? null,
+      get length() {{ return store.size; }},
+    }};
+
+    const ctx = {{ window: {{ IS_STATIC_MODE: true, location: {{ href: "https://example.com/pet" }} }}, localStorage: mockStorage }};
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "constants.js"))}, "utf8"), ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "animals.js"))}, "utf8"), ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "screens.js"))}, "utf8"), ctx);
+
+    // 1) KST 날짜 포맷 및 mulberry32 / hashDateSeed 결정성 검증
+    assert.strictEqual(ctx.getDailyChallengeDate(new Date("2026-12-22T00:00:00Z")), "2026-12-22");
+    assert.strictEqual(ctx.getDailyChallengeDate(new Date("2026-12-22T15:30:00Z")), "2026-12-23");
+
+    const rngA = ctx.createDailyRng("2026-12-22");
+    const rngB = ctx.createDailyRng("2026-12-22");
+    const rngC = ctx.createDailyRng("2026-12-23");
+    const seqA = Array.from({{ length: 20 }}, () => rngA());
+    const seqB = Array.from({{ length: 20 }}, () => rngB());
+    const seqC = Array.from({{ length: 20 }}, () => rngC());
+    assert.deepStrictEqual(seqA, seqB);
+    assert.notDeepStrictEqual(seqA, seqC);
+    for (const v of seqA) {{
+      assert(typeof v === "number" && v >= 0 && v < 1, "PRNG out of [0, 1): " + v);
+    }}
+
+    // 2) engine.js: 동일 날짜 시드 두 세션은 완전히 동일한 스탯/이벤트/로그 시퀀스를 생성
+    const engine = require({json.dumps(str(DOCS_DIR / "engine.js"))});
+    const s1 = engine.createSession();
+    const s2 = engine.createSession();
+    const sOther = engine.createSession();
+    engine.handleSessionAction(s1, {{ action: "start", name: "콩이", animal_type: "hamster", difficulty: "normal", daily_mode: true, daily_date: "2026-12-22" }});
+    engine.handleSessionAction(s2, {{ action: "start", name: "콩이", animal_type: "hamster", difficulty: "normal", daily_mode: true, daily_date: "2026-12-22" }});
+    engine.handleSessionAction(sOther, {{ action: "start", name: "콩이", animal_type: "hamster", difficulty: "normal", daily_mode: true, daily_date: "2026-12-23" }});
+
+    const acts = ["feed", "play", "clean", "feed", "play", "clean", "feed", "play", "clean", "feed"];
+    for (const a of acts) {{
+      engine.handleSessionAction(s1, {{ action: a }});
+      engine.handleSessionAction(s2, {{ action: a }});
+      engine.handleSessionAction(sOther, {{ action: a }});
+    }}
+    const gs1 = engine.buildGameState(s1);
+    const gs2 = engine.buildGameState(s2);
+    const gsOther = engine.buildGameState(sOther);
+    assert.strictEqual(gs1.daily_mode, true);
+    assert.strictEqual(gs1.daily_date, "2026-12-22");
+    assert.deepStrictEqual(gs1.hamster, gs2.hamster);
+    assert.deepStrictEqual(gs1.logs, gs2.logs);
+    assert.notDeepStrictEqual(
+      [gs1.hamster.hunger, gs1.hamster.happiness, gs1.hamster.cleanliness, gs1.logs],
+      [gsOther.hamster.hunger, gsOther.hamster.happiness, gsOther.hamster.cleanliness, gsOther.logs]
+    );
+
+    // 3) localStorage 일일 최고 기록 저장/갱신 및 손상 JSON 복구
+    mockStorage.setItem("raising_pet_daily_best_v1", "{{broken");
+    assert.strictEqual(ctx.loadDailyBest("2026-01-15"), null);
+
+    const r1 = ctx.recordDailyChallengeResult({{ name: "모찌", animal_type: "cat", age: 28 }}, "2026-01-15");
+    assert.strictEqual(r1.isNewBest, true);
+    assert.strictEqual(r1.record.best_age, 28);
+    assert.strictEqual(r1.record.attempts, 1);
+
+    const r2 = ctx.recordDailyChallengeResult({{ name: "모찌", animal_type: "cat", age: 15 }}, "2026-01-15");
+    assert.strictEqual(r2.isNewBest, false);
+    assert.strictEqual(r2.record.best_age, 28);
+    assert.strictEqual(r2.record.attempts, 2);
+
+    const r3 = ctx.recordDailyChallengeResult({{ name: "모찌", animal_type: "cat", age: 45 }}, "2026-01-15");
+    assert.strictEqual(r3.isNewBest, true);
+    assert.strictEqual(r3.record.best_age, 45);
+    assert.strictEqual(r3.record.attempts, 3);
+
+    // 4) 시작 화면 UI 마커 검증 (오늘의 챌린지 토글, 날짜 시드, 개인 최고 기록)
+    const today = ctx.getDailyChallengeDate();
+    ctx.recordDailyChallengeResult({{ name: "오늘펫", animal_type: "dog", age: 33 }}, today);
+    const startHtml = ctx.renderStartScreen();
+    assert(startHtml.includes("🗓️ 오늘의 챌린지"));
+    assert(startHtml.includes('id="dailyToggleBtn"'));
+    assert(startHtml.includes('onclick="toggleDailyChallenge()"'));
+    assert(startHtml.includes(today));
+    assert(startHtml.includes("오늘 최고 기록: 33턴"));
+
+    // 5) 플레이 화면 '🗓️ DAILY' 배지 (활성 vs 일반 모드)
+    const playDailyHtml = ctx.renderGameScreen({{
+      hamster: {{ name: "콩이", animal_type: "hamster", age: 5, hunger: 60, happiness: 60, cleanliness: 60, daily_mode: true, daily_date: "2026-12-22" }},
+      mood: "normal",
+      logs: [],
+      daily_mode: true,
+      daily_date: "2026-12-22",
+    }});
+    assert(playDailyHtml.includes("🗓️ DAILY"));
+    assert(playDailyHtml.includes('class="daily-badge"'));
+
+    const playNormalHtml = ctx.renderGameScreen({{
+      hamster: {{ name: "콩이", animal_type: "hamster", age: 5, hunger: 60, happiness: 60, cleanliness: 60 }},
+      mood: "normal",
+      logs: [],
+      daily_mode: false,
+      daily_date: "",
+    }});
+    assert(!playNormalHtml.includes("🗓️ DAILY"));
+
+    // 6) 게임오버 추모카드, SVG, 공유 텍스트에 [오늘의 챌린지 YYYY-MM-DD] 포함 & XSS 이스케이프 검증
+    const goDailyHtml = ctx.renderGameOverScreen({{
+      hamster: {{ name: `<img src=x onerror="alert(1)">`, animal_type: "cat", age: 45, difficulty: "normal", daily_mode: true, daily_date: `2026-12-22<script>x</script>` }},
+      death_reason: "배고픔",
+      logs: ["밥을 줬어요!"],
+      daily_mode: true,
+      daily_date: `2026-12-22<script>x</script>`,
+    }});
+    assert(goDailyHtml.includes("[오늘의 챌린지 2026-12-22&lt;script&gt;x&lt;/script&gt;]"));
+    assert(!goDailyHtml.includes("<script>"));
+    assert(!goDailyHtml.includes("<img src=x"));
+
+    const dailySvg = ctx.buildMemorialCardSvg({{
+      name: "🐹 콩이",
+      species: "햄스터 · 유아",
+      title: "🎖️ 베테랑 집사",
+      cause: "배고픔(으)로 떠남",
+      ageText: "45턴의 짧은 생을 마감하다",
+      ageNum: 45,
+      animalType: "hamster",
+      feedN: 10,
+      playN: 10,
+      cleanN: 10,
+      dateStr: "2026.12.22",
+      dailyMode: true,
+      dailyDate: "2026-12-22",
+    }});
+    assert(dailySvg.includes("[오늘의 챌린지 2026-12-22]"));
+
+    // _getShareData() 공유 텍스트 검증 (경량 mock document)
+    ctx.document = {{
+      getElementById: (id) => id === "memorialCard" ? {{
+        dataset: {{
+          name: "콩이",
+          species: "햄스터 · 유아",
+          cause: "배고픔(으)로 떠남",
+          title: "🎖️ 베테랑 집사",
+          age: "45",
+          animal: "hamster",
+          date: "2026.12.22",
+          dailyMode: "true",
+          dailyDate: "2026-12-22",
+        }},
+        querySelector: (sel) => ({{
+          ".memorial-name": {{ textContent: "🐹 콩이" }},
+          ".memorial-age": {{ textContent: "45턴의 짧은 생을 마감하다" }},
+        }}[sel] || null),
+        querySelectorAll: () => [{{ textContent: "10" }}, {{ textContent: "12" }}, {{ textContent: "8" }}],
+      }} : null,
+    }};
+    const shareData = ctx._getShareData();
+    assert(shareData.snsText.includes("[오늘의 챌린지 2026-12-22]"));
+    assert(shareData.snsText.includes("#오늘의챌린지"));
+    assert(shareData.blogText.includes("[오늘의 챌린지 2026-12-22]"));
+
+    console.log("DAILY_CHALLENGE_OK");
+    """
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert "DAILY_CHALLENGE_OK" in run.stdout

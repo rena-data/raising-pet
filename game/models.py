@@ -46,11 +46,49 @@ GROWTH_DECAY_MULT = {
 }
 
 # ── 난이도별 성장 단계 기준 ──────────────────────────────
+DAILY_CHALLENGE_DIFFICULTY = "normal"
+
 DIFFICULTY_GROWTH = {
     "easy": {"baby": 10, "child": 25, "teen": 50},
     "normal": {"baby": 15, "child": 40, "teen": 80},
     "hard": {"baby": 30, "child": 80, "teen": 150},
 }
+
+
+def hash_date_seed(seed_str: str) -> int:
+    """FNV-1a 32-bit hash matching JS hashDateSeed() bit-for-bit."""
+    h = 2166136261
+    for ch in str(seed_str or ""):
+        h ^= ord(ch)
+        h = (h * 16777619) & 0xFFFFFFFF
+    return h
+
+
+class Mulberry32:
+    """Deterministic 32-bit PRNG matching JS mulberry32() bit-for-bit."""
+
+    def __init__(self, seed: int):
+        self.state: int = int(seed) & 0xFFFFFFFF
+
+    def random(self) -> float:
+        a = (self.state + 0x6D2B79F5) & 0xFFFFFFFF
+        self.state = a
+        t = ((a ^ (a >> 15)) * (1 | a)) & 0xFFFFFFFF
+        t = ((t + (((t ^ (t >> 7)) * (61 | t)) & 0xFFFFFFFF)) ^ t) & 0xFFFFFFFF
+        return ((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296.0
+
+    def uniform(self, low: float, high: float) -> float:
+        return low + self.random() * (high - low)
+
+    def choice(self, seq):
+        return seq[int(self.random() * len(seq))]
+
+
+def create_daily_rng(date_str: str, initial_state: int | None = None) -> Mulberry32:
+    """Create a deterministic Mulberry32 PRNG for a daily challenge date."""
+    if initial_state is not None:
+        return Mulberry32(int(initial_state) & 0xFFFFFFFF)
+    return Mulberry32(hash_date_seed(f"raising-pet-daily:{date_str.strip()}"))
 
 # ── 랜덤 이벤트 ─────────────────────────────────────────
 EVENTS_POSITIVE = [
@@ -82,10 +120,23 @@ class Hamster:
 
     VALID_DIFFICULTIES = ("easy", "normal", "hard")
 
-    def __init__(self, name: str, animal_type: str = "hamster", difficulty: str = "normal"):
+    def __init__(
+        self,
+        name: str,
+        animal_type: str = "hamster",
+        difficulty: str = "normal",
+        daily_date: str = "",
+        daily_rng_state: int | None = None,
+    ):
         self.name = name
         self.animal_type = animal_type if animal_type in self.VALID_ANIMALS else "hamster"
-        self.difficulty = difficulty if difficulty in self.VALID_DIFFICULTIES else "normal"
+        clean_daily = daily_date.strip() if isinstance(daily_date, str) else ""
+        self.daily_date: str = clean_daily
+        self.daily_mode: bool = bool(clean_daily)
+        if self.daily_mode:
+            self.difficulty = DAILY_CHALLENGE_DIFFICULTY
+        else:
+            self.difficulty = difficulty if difficulty in self.VALID_DIFFICULTIES else "normal"
         self.hunger: int = INITIAL_STAT
         self.happiness: int = INITIAL_STAT
         self.cleanliness: int = INITIAL_STAT
@@ -93,6 +144,15 @@ class Hamster:
         self.state = HamsterState.ALIVE
         self.last_action: str = ""       # 피로도 추적
         self.consecutive_count: int = 0  # 연속 같은 액션 횟수
+        self._rng = (
+            create_daily_rng(clean_daily, initial_state=daily_rng_state)
+            if self.daily_mode
+            else None
+        )
+
+    @property
+    def daily_rng_state(self) -> int | None:
+        return self._rng.state if self._rng is not None else None
 
     # ── 편의 프로퍼티 ─────────────────────────────────────
 
@@ -192,9 +252,10 @@ class Hamster:
         stage_mult = GROWTH_DECAY_MULT.get(stage, 1.0)
 
         # 각 스탯별 독립적 랜덤 감소 (±30% 편차)
-        h_decay = round(base_decay * stage_mult * random.uniform(0.7, 1.3))
-        p_decay = round(base_decay * stage_mult * random.uniform(0.7, 1.3))
-        c_decay = round(base_decay * stage_mult * random.uniform(0.7, 1.3))
+        rng = self._rng if self._rng is not None else random
+        h_decay = round(base_decay * stage_mult * rng.uniform(0.7, 1.3))
+        p_decay = round(base_decay * stage_mult * rng.uniform(0.7, 1.3))
+        c_decay = round(base_decay * stage_mult * rng.uniform(0.7, 1.3))
 
         # 스탯 간 상호작용: 하나가 낮으면 연쇄 감소
         if self.cleanliness <= 30:
@@ -239,11 +300,12 @@ class Hamster:
             "adult": (0.15, 0.45),
         }.get(stage, (0.15, 0.25))
 
-        roll = random.random()
+        rng = self._rng if self._rng is not None else random
+        roll = rng.random()
         if roll < pos_chance:
-            event = random.choice(EVENTS_POSITIVE)
+            event = rng.choice(EVENTS_POSITIVE)
         elif roll < pos_chance + neg_chance:
-            event = random.choice(EVENTS_NEGATIVE)
+            event = rng.choice(EVENTS_NEGATIVE)
         else:
             return None
 
@@ -315,6 +377,9 @@ class Hamster:
             "is_alive": self.is_alive,
             "last_action": self.last_action,
             "consecutive_count": self.consecutive_count,
+            "daily_mode": self.daily_mode,
+            "daily_date": self.daily_date,
+            "daily_rng_state": self.daily_rng_state,
         }
 
     @classmethod
@@ -324,7 +389,21 @@ class Hamster:
         name = data["name"]
         if not isinstance(name, str) or not name.strip():
             raise ValueError("hamster name must be a non-empty string")
-        hamster = cls(name, data.get("animal_type", "hamster"), data.get("difficulty", "normal"))
+        daily_date = data.get("daily_date", "") if data.get("daily_mode") else ""
+        raw_rng_state = data.get("daily_rng_state") if daily_date else None
+        rng_state: int | None = None
+        if raw_rng_state is not None and not isinstance(raw_rng_state, bool):
+            try:
+                rng_state = int(raw_rng_state) & 0xFFFFFFFF
+            except (TypeError, ValueError):
+                rng_state = None
+        hamster = cls(
+            name,
+            data.get("animal_type", "hamster"),
+            data.get("difficulty", "normal"),
+            daily_date=daily_date if isinstance(daily_date, str) else "",
+            daily_rng_state=rng_state,
+        )
         hamster.hunger = max(STAT_MIN, min(STAT_MAX, round(float(data["hunger"]))))
         hamster.happiness = max(STAT_MIN, min(STAT_MAX, round(float(data["happiness"]))))
         hamster.cleanliness = max(STAT_MIN, min(STAT_MAX, round(float(data["cleanliness"]))))

@@ -84,9 +84,14 @@ def apply_auto_decay(hamster: Hamster, last_tick_time: float) -> tuple[float, li
     return new_tick_time, logs
 
 
-def create_hamster(name: str, animal_type: str = "hamster", difficulty: str = "normal") -> Hamster:
+def create_hamster(
+    name: str,
+    animal_type: str = "hamster",
+    difficulty: str = "normal",
+    daily_date: str = "",
+) -> Hamster:
     """새 동물을 생성한다."""
-    return Hamster(name, animal_type, difficulty)
+    return Hamster(name, animal_type, difficulty, daily_date=daily_date)
 
 
 def save_inquiry(contact_type: str, email: str, message: str) -> str:

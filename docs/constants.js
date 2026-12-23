@@ -23,6 +23,8 @@ window._bubbleCleanliness = null;
 window._selectedAnimal = "hamster";
 window._selectedDifficulty = "normal";
 window._currentSaveKey = null;
+window._dailyChallengeMode = false;
+window._dailyChallengeDate = "";
 
 /* ══════════════════════════════════════════════════════
    STREAMLIT COMMUNICATION
@@ -285,6 +287,19 @@ function migrateSaveData(data) {
   var consec = Number.isFinite(consecNum) ? Math.max(0, Math.floor(consecNum)) : 0;
   var lastAction = (raw.last_action === "feed" || raw.last_action === "play" || raw.last_action === "clean")
     ? raw.last_action : "";
+  var dailyDate = (typeof raw.daily_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.daily_date.trim()))
+    ? raw.daily_date.trim() : "";
+  var dailyMode = Boolean(raw.daily_mode && dailyDate);
+  var rawRngState = raw.daily_rng_state;
+  var dailyRngState = (
+    dailyMode &&
+    rawRngState !== null &&
+    rawRngState !== undefined &&
+    rawRngState !== "" &&
+    typeof rawRngState !== "boolean" &&
+    Number.isFinite(Number(rawRngState))
+  ) ? (Number(rawRngState) >>> 0) : null;
+  if (dailyMode) difficulty = "normal";
 
   return {
     hamster: {
@@ -298,6 +313,9 @@ function migrateSaveData(data) {
       is_alive: raw.is_alive !== false,
       last_action: lastAction,
       consecutive_count: consec,
+      daily_mode: dailyMode,
+      daily_date: dailyDate,
+      daily_rng_state: dailyRngState,
     },
     logs: Array.isArray(data.logs) ? data.logs.map(String) : [],
     inventory: (data.inventory && typeof data.inventory === "object" && !Array.isArray(data.inventory))
@@ -590,4 +608,127 @@ function recordLeaderboardEntry(hamster, dateStr) {
     }
   }
   return { entries: merged, rank: rank, entry: entry };
+}
+
+/* ══════════════════════════════════════════════════════
+   DAILY SEEDED CHALLENGE (오늘의 챌린지 PRNG & 기록)
+   ══════════════════════════════════════════════════════ */
+var DAILY_BEST_KEY = "raising_pet_daily_best_v1";
+
+function getDailyChallengeDate(nowInput) {
+  var d = (nowInput && typeof nowInput.getTime === "function" && !isNaN(nowInput.getTime()))
+    ? nowInput
+    : new Date();
+  /* KST (UTC+9) 기준으로 전 세계 플레이어가 동일한 날짜 시드를 공유 */
+  var kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  var y = kst.getUTCFullYear();
+  var m = String(kst.getUTCMonth() + 1).padStart(2, "0");
+  var day = String(kst.getUTCDate()).padStart(2, "0");
+  return y + "-" + m + "-" + day;
+}
+
+function hashDateSeed(seedStr) {
+  var str = String(seedStr || "");
+  var h = 2166136261 >>> 0;
+  for (var i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function mulberry32(seed) {
+  var a = seed >>> 0;
+  var rng = function() {
+    a = (a + 0x6D2B79F5) >>> 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  rng.getState = function() {
+    return a >>> 0;
+  };
+  return rng;
+}
+
+function createDailyRng(dateStr, initialState) {
+  if (
+    initialState !== null &&
+    initialState !== undefined &&
+    initialState !== "" &&
+    typeof initialState !== "boolean" &&
+    Number.isFinite(Number(initialState))
+  ) {
+    return mulberry32(Number(initialState) >>> 0);
+  }
+  var key = (typeof dateStr === "string" && dateStr.trim()) ? dateStr.trim() : getDailyChallengeDate();
+  return mulberry32(hashDateSeed("raising-pet-daily:" + key));
+}
+
+function _loadDailyBestMap() {
+  try {
+    var raw = localStorage.getItem(DAILY_BEST_KEY);
+    if (!raw) return {};
+    var parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed;
+  } catch (e) {
+    return {};
+  }
+}
+
+function loadDailyBest(dateStr) {
+  var key = (typeof dateStr === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim()))
+    ? dateStr.trim()
+    : getDailyChallengeDate();
+  var map = _loadDailyBestMap();
+  var item = map[key];
+  if (!item || typeof item !== "object") return null;
+  var bestAgeNum = Number(item.best_age);
+  var attemptsNum = Number(item.attempts);
+  return {
+    date: key,
+    best_age: Number.isFinite(bestAgeNum) ? Math.max(0, Math.floor(bestAgeNum)) : 0,
+    attempts: Number.isFinite(attemptsNum) ? Math.max(0, Math.floor(attemptsNum)) : 0,
+    name: typeof item.name === "string" ? item.name.trim().substring(0, 20) : "",
+    species: Object.prototype.hasOwnProperty.call(ANIMAL_NAMES, item.species) ? item.species : "hamster",
+    title: typeof item.title === "string" ? item.title.trim().substring(0, 40) : "",
+  };
+}
+
+function recordDailyChallengeResult(hamster, dateStr) {
+  if (!hamster || typeof hamster !== "object") {
+    return { record: null, isNewBest: false };
+  }
+  var key = (typeof dateStr === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim()))
+    ? dateStr.trim()
+    : getDailyChallengeDate();
+  var ageNum = Number(hamster.age);
+  var age = Number.isFinite(ageNum) ? Math.max(0, Math.floor(ageNum)) : 0;
+  var name = typeof hamster.name === "string" ? hamster.name.trim().substring(0, 20) : "";
+  var species = Object.prototype.hasOwnProperty.call(ANIMAL_NAMES, hamster.animal_type)
+    ? hamster.animal_type : "hamster";
+  var title = getTitle(age);
+
+  var map = _loadDailyBestMap();
+  var prev = loadDailyBest(key);
+  var isNewBest = !prev || age > prev.best_age;
+  var next = {
+    date: key,
+    best_age: isNewBest ? age : prev.best_age,
+    attempts: (prev ? prev.attempts : 0) + 1,
+    name: isNewBest ? name : prev.name,
+    species: isNewBest ? species : prev.species,
+    title: isNewBest ? title : prev.title,
+  };
+  map[key] = next;
+  try {
+    /* 최근 30일 기록만 유지 */
+    var keys = Object.keys(map).sort();
+    while (keys.length > 30) {
+      delete map[keys.shift()];
+    }
+    localStorage.setItem(DAILY_BEST_KEY, JSON.stringify(map));
+  } catch (e) {}
+  return { record: next, isNewBest: isNewBest };
 }

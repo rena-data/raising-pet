@@ -161,12 +161,33 @@ function selectAnimal(animal) {
 }
 
 function selectDifficulty(diff) {
+  if (window._dailyChallengeMode && diff !== "normal") {
+    showToast("🗓️ 오늘의 챌린지는 공정한 경쟁을 위해 보통 난이도로 고정됩니다!");
+    diff = "normal";
+  }
   window._selectedDifficulty = diff;
   window._currentDifficulty = diff;
   var cards = document.querySelectorAll(".diff-card");
   cards.forEach(function(c) { c.classList.remove("selected"); });
   var sel = document.querySelector('.diff-card[data-diff="' + diff + '"]');
   if (sel) sel.classList.add("selected");
+}
+
+function toggleDailyChallenge() {
+  window._dailyChallengeMode = !window._dailyChallengeMode;
+  var isDaily = Boolean(window._dailyChallengeMode);
+  if (isDaily) {
+    selectDifficulty("normal");
+  }
+  var btn = document.getElementById("dailyToggleBtn");
+  if (btn) {
+    btn.classList.toggle("active", isDaily);
+    btn.setAttribute("aria-pressed", isDaily ? "true" : "false");
+  }
+  var stateBadge = document.getElementById("dailyToggleState");
+  if (stateBadge) stateBadge.textContent = isDaily ? "ON" : "OFF";
+  var startBtn = document.getElementById("startPrimaryBtn");
+  if (startBtn) startBtn.textContent = isDaily ? "🗓️ 오늘의 챌린지 시작!" : "🎮 게임 시작!";
 }
 
 function onStartGame() {
@@ -179,13 +200,24 @@ function onStartGame() {
     return;
   }
   var animal_type = window._selectedAnimal || "hamster";
-  var difficulty = window._selectedDifficulty || "normal";
+  var dailyMode = Boolean(window._dailyChallengeMode);
+  var difficulty = dailyMode ? "normal" : (window._selectedDifficulty || "normal");
   window._currentDifficulty = difficulty;
+  var dailyDate = dailyMode && typeof getDailyChallengeDate === "function" ? getDailyChallengeDate() : "";
+  window._dailyChallengeDate = dailyDate;
   var ageSel = document.getElementById("ageSelect");
   var genderSel = document.getElementById("genderSelect");
   var ageRange = ageSel ? ageSel.value : "";
   var gender = genderSel ? genderSel.value : "";
-  sendAction("start", { name: name, animal_type: animal_type, difficulty: difficulty, age_range: ageRange, gender: gender });
+  sendAction("start", {
+    name: name,
+    animal_type: animal_type,
+    difficulty: difficulty,
+    daily_mode: dailyMode,
+    daily_date: dailyDate,
+    age_range: ageRange,
+    gender: gender
+  });
 }
 
 /* ══════════════════════════════════════════════════════
@@ -322,8 +354,15 @@ function onRender(event) {
         var lbRes = typeof recordLeaderboardEntry === "function"
           ? recordLeaderboardEntry(gs.hamster)
           : { rank: -1 };
+        var isDailyGo = Boolean(gs.daily_mode || gs.hamster.daily_mode);
+        var dailyGoDate = gs.daily_date || gs.hamster.daily_date || "";
+        var dailyRes = (isDailyGo && typeof recordDailyChallengeResult === "function")
+          ? recordDailyChallengeResult(gs.hamster, dailyGoDate)
+          : { record: null, isNewBest: false };
         if (!gs.toast) {
-          if (lbRes.rank > 0 && lbRes.rank <= 5) {
+          if (dailyRes.isNewBest && dailyRes.record) {
+            showToast("🗓️ 오늘의 챌린지 신기록! " + dailyRes.record.best_age + "턴");
+          } else if (lbRes.rank > 0 && lbRes.rank <= 5) {
             showToast("🏆 명예의 전당 " + lbRes.rank + "위에 등록되었어요!");
           } else if (colRes.newlyUnlockedTitles.length > 0 || colRes.newlyUnlockedEndings.length > 0) {
             showToast("📖 도감에 새로운 기록이 해금되었어요!");
@@ -369,7 +408,12 @@ function onRender(event) {
       /* 케이지 헤더 */
       const cName = existing.querySelector(".cage-name");
       const cMeta = existing.querySelector(".cage-meta");
-      if (cName) cName.innerHTML = emoji + " " + escHtml(h.name);
+      const isDailyPlay = Boolean(gs.daily_mode || h.daily_mode);
+      const dailyPlayDate = gs.daily_date || h.daily_date || "";
+      const dailyBadge = isDailyPlay
+        ? ' <span class="daily-badge" title="오늘의 챌린지 ' + escHtml(dailyPlayDate) + '">🗓️ DAILY</span>'
+        : "";
+      if (cName) cName.innerHTML = emoji + " " + escHtml(h.name) + dailyBadge;
       if (cMeta) cMeta.innerHTML = getGrowthThresholds()[getGrowthStage(h.age)].emoji + " " + getGrowthThresholds()[getGrowthStage(h.age)].label + " &nbsp;|&nbsp; " + h.age + "턴 &nbsp;|&nbsp; " + moodEmoji;
 
       /* SVG (기분/성장 변화 시만 교체) + 진화 감지 */
