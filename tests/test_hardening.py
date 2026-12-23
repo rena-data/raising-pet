@@ -1186,6 +1186,29 @@ def test_retro_sfx_stat_deltas_and_hall_of_fame_tabs():
     assert(playHtml.includes('id="sfxToggleBtn"'));
     assert(playHtml.includes("🔊"));
 
+    // 3b) localStorage 차단/예외 환경에서도 인메모리 음소거 토글 동작 검증
+    const blockedCtx = {{
+      window: Object.assign({{}}, mockWindow, {{ _sfxAudioCtx: null }}),
+      document: mockDoc,
+      localStorage: {{
+        getItem: () => {{ throw new Error("SecurityError: blocked"); }},
+        setItem: () => {{ throw new Error("QuotaExceededError: blocked"); }},
+      }},
+      setTimeout: () => 1,
+      clearTimeout: () => {{}},
+      clearInterval: () => {{}},
+    }};
+    vm.createContext(blockedCtx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "constants.js"))}, "utf8"), blockedCtx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "app.js"))}, "utf8"), blockedCtx);
+    assert.strictEqual(blockedCtx.isSfxEnabled(), true);
+    assert.strictEqual(blockedCtx.toggleSfx(), false);
+    assert.strictEqual(blockedCtx.isSfxEnabled(), false);
+    assert.strictEqual(blockedCtx.playSfx("action"), false);
+    assert.strictEqual(blockedCtx.toggleSfx(), true);
+    assert.strictEqual(blockedCtx.isSfxEnabled(), true);
+    assert.strictEqual(blockedCtx.playSfx("action"), true);
+
     // 4) 스탯 변화 플로팅 텍스트 (+15 / -10) 검증
     assert.strictEqual(ctx.formatStatDelta(15), "+15");
     assert.strictEqual(ctx.formatStatDelta(-10), "-10");

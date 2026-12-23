@@ -4,18 +4,23 @@
    ZERO-ASSET 8-BIT WEB AUDIO SFX SYNTHESIZER
    ══════════════════════════════════════════════════════ */
 var SFX_STORAGE_KEY = "raising_pet_sfx_enabled_v1";
+var _sfxEnabled = null;
 
 function isSfxEnabled() {
-  try {
-    return localStorage.getItem(SFX_STORAGE_KEY) !== "false";
-  } catch (e) {
-    return true;
+  if (_sfxEnabled === null) {
+    try {
+      _sfxEnabled = localStorage.getItem(SFX_STORAGE_KEY) !== "false";
+    } catch (e) {
+      _sfxEnabled = true;
+    }
   }
+  return _sfxEnabled;
 }
 
 function setSfxEnabled(enabled) {
+  _sfxEnabled = Boolean(enabled);
   try {
-    localStorage.setItem(SFX_STORAGE_KEY, enabled ? "true" : "false");
+    localStorage.setItem(SFX_STORAGE_KEY, _sfxEnabled ? "true" : "false");
   } catch (e) {}
 }
 
