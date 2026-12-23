@@ -14,10 +14,50 @@
   var VALID_ACTIONS = ["feed", "play", "clean"];
 
   var ENGINE_GROWTH_DECAY_MULT = {
-    baby: 0.8,
-    child: 1.0,
-    teen: 1.3,
-    adult: 1.6,
+    baby: 0.75,
+    child: 0.95,
+    teen: 1.2,
+    adult: 1.4,
+  };
+  var ENGINE_HARD_ADULT_DECAY_MULT = 1.6;
+
+  var ENGINE_DIFFICULTY_DECAY_MULT = {
+    easy: 0.72,
+    normal: 0.90,
+    hard: 1.0,
+  };
+
+  var ENGINE_DIFFICULTY_FATIGUE = {
+    easy: [1.0, 0.85, 0.65],
+    normal: [1.0, 0.7, 0.4],
+    hard: [1.0, 0.7, 0.4],
+  };
+
+  var ENGINE_DIFFICULTY_CASCADE = {
+    easy: { threshold: 20, mult: 1.25 },
+    normal: { threshold: 30, mult: 1.5 },
+    hard: { threshold: 30, mult: 1.5 },
+  };
+
+  var ENGINE_DIFFICULTY_EVENT_CHANCES = {
+    easy: {
+      baby: [0.18, 0.10],
+      child: [0.18, 0.15],
+      teen: [0.18, 0.20],
+      adult: [0.18, 0.25],
+    },
+    normal: {
+      baby: [0.15, 0.12],
+      child: [0.15, 0.20],
+      teen: [0.15, 0.28],
+      adult: [0.15, 0.35],
+    },
+    hard: {
+      baby: [0.15, 0.15],
+      child: [0.15, 0.25],
+      teen: [0.15, 0.35],
+      adult: [0.15, 0.45],
+    },
   };
 
   var ENGINE_DIFFICULTY_GROWTH = {
@@ -165,9 +205,10 @@
       pet.consecutive_count = 0;
     }
     pet.last_action = action;
-    if (pet.consecutive_count <= 0) return 1.0;
-    if (pet.consecutive_count === 1) return 0.7;
-    return 0.4;
+    var tiers = ENGINE_DIFFICULTY_FATIGUE[pet.difficulty] || ENGINE_DIFFICULTY_FATIGUE.normal;
+    if (pet.consecutive_count <= 0) return tiers[0];
+    if (pet.consecutive_count === 1) return tiers[1];
+    return tiers[2];
   }
 
   function applyCareAction(pet, action) {
@@ -199,15 +240,21 @@
 
     var baseDecay = TICK_DECAY * mins;
     var stage = getStage(pet);
-    var stageMult = ENGINE_GROWTH_DECAY_MULT[stage] || 1.0;
+    var stageMult =
+      pet.difficulty === "hard" && stage === "adult"
+        ? ENGINE_HARD_ADULT_DECAY_MULT
+        : ENGINE_GROWTH_DECAY_MULT[stage] || 1.0;
+    var diffMult = ENGINE_DIFFICULTY_DECAY_MULT[pet.difficulty] || 0.90;
+    var decayBase = baseDecay * stageMult * diffMult;
 
-    var hDecay = Math.round(baseDecay * stageMult * (0.7 + rand() * 0.6));
-    var pDecay = Math.round(baseDecay * stageMult * (0.7 + rand() * 0.6));
-    var cDecay = Math.round(baseDecay * stageMult * (0.7 + rand() * 0.6));
+    var hDecay = Math.round(decayBase * (0.7 + rand() * 0.6));
+    var pDecay = Math.round(decayBase * (0.7 + rand() * 0.6));
+    var cDecay = Math.round(decayBase * (0.7 + rand() * 0.6));
 
-    if (pet.cleanliness <= 30) pDecay = Math.round(pDecay * 1.5);
-    if (pet.happiness <= 30) hDecay = Math.round(hDecay * 1.5);
-    if (pet.hunger <= 30) cDecay = Math.round(cDecay * 1.5);
+    var cascade = ENGINE_DIFFICULTY_CASCADE[pet.difficulty] || ENGINE_DIFFICULTY_CASCADE.normal;
+    if (pet.cleanliness <= cascade.threshold) pDecay = Math.round(pDecay * cascade.mult);
+    if (pet.happiness <= cascade.threshold) hDecay = Math.round(hDecay * cascade.mult);
+    if (pet.hunger <= cascade.threshold) cDecay = Math.round(cDecay * cascade.mult);
 
     pet.hunger = Math.max(STAT_MIN, pet.hunger - hDecay);
     pet.happiness = Math.max(STAT_MIN, pet.happiness - pDecay);
@@ -222,12 +269,9 @@
     if (!pet.is_alive) return null;
     var rand = rng || Math.random;
     var stage = getStage(pet);
-    var chances = {
-      baby: [0.15, 0.15],
-      child: [0.15, 0.25],
-      teen: [0.15, 0.35],
-      adult: [0.15, 0.45],
-    }[stage] || [0.15, 0.25];
+    var diffChances =
+      ENGINE_DIFFICULTY_EVENT_CHANCES[pet.difficulty] || ENGINE_DIFFICULTY_EVENT_CHANCES.normal;
+    var chances = diffChances[stage] || [0.15, 0.20];
 
     var roll = rand();
     var ev = null;

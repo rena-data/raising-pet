@@ -105,19 +105,19 @@ def test_chain_collapse_multipliers(monkeypatch):
     """스탯 <= 30일 때 연쇄 1.5x 감소가 정확히 적용되고 0 미만으로 내려가지 않는다."""
     monkeypatch.setattr("game.models.random.uniform", lambda a, b: 1.0)
 
-    # child 단계 (mult=1.0), base_decay=7 -> 기본 각 -7
-    # cleanliness <= 30 -> happiness 1.5x (round(7*1.5)=10)
-    # happiness <= 30 -> hunger 1.5x (10)
-    # hunger <= 30 -> cleanliness 1.5x (10)
+    # normal child 단계 (stage_mult=0.95, diff_mult=0.90), base_decay=7 -> round(5.985)=6
+    # cleanliness <= 30 -> happiness 1.5x (round(6*1.5)=9)
+    # happiness <= 30 -> hunger 1.5x (9)
+    # hunger <= 30 -> cleanliness 1.5x (9)
     h = Hamster("연쇄")
     h.age = 20  # normal child
     h.hunger = 30
     h.happiness = 30
     h.cleanliness = 30
     h.tick(1)
-    assert h.hunger == 20
-    assert h.happiness == 20
-    assert h.cleanliness == 20
+    assert h.hunger == 21
+    assert h.happiness == 21
+    assert h.cleanliness == 21
 
     # 0 미만 클램핑 확인
     h.hunger, h.happiness, h.cleanliness = 2, 2, 2
@@ -739,7 +739,7 @@ def test_daily_prng_bit_exact_python_js_parity_restore_and_cache_bump():
     """Python과 JS의 일일 PRNG 비트 단위 일치, JS 세이브 복원 RNG 연속성, 난이도 고정, SW 캐시 버전을 검증."""
     # 1) PWA SW 캐시 버전 갱신 확인 (이전 버전 무효화)
     sw_code = (DOCS_DIR / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "raising-pet-v3"' in sw_code
+    assert 'CACHE_NAME = "raising-pet-v4"' in sw_code
 
     # 2) Python vs JS Mulberry32 / FNV-1a 비트 단위 일치 검증
     dates = ["2026-12-22", "2026-01-01", "2030-07-04"]
@@ -1004,7 +1004,7 @@ def test_daily_seeded_challenge_prng_engine_ui_and_xss():
 
 def test_pwa_cache_v3_and_floating_delta_hall_tabs_css_and_sync():
     sw_code = (DOCS_DIR / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "raising-pet-v3"' in sw_code
+    assert 'CACHE_NAME = "raising-pet-v4"' in sw_code
 
     styles_css = (UI_FRONTEND_DIR / "styles.css").read_text(encoding="utf-8")
     assert "@keyframes statDeltaFloat" in styles_css
@@ -1274,3 +1274,175 @@ def test_retro_sfx_stat_deltas_and_hall_of_fame_tabs():
     run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
     assert run.returncode == 0, run.stderr
     assert "SFX_FLOATS_HALL_TABS_OK" in run.stdout
+
+
+# ═══════════════════════════════════════════════════════
+# 8. 난이도별 밸런스 커브 및 Python/JS 엔진 일관성 검증
+# ═══════════════════════════════════════════════════════
+
+
+def test_difficulty_balance_decay_fatigue_cascade_and_events(monkeypatch):
+    """Easy < Normal < Hard 감소량 순서, Easy 완화 피로도/연쇄 붕괴, 난이도별 이벤트 확률을 검증한다."""
+    monkeypatch.setattr("game.models.random.uniform", lambda a, b: 1.0)
+
+    # 1) 동일 성장 단계(baby 5틱, child 1틱, adult 1틱)에서 Easy < Normal < Hard 감소량 확인
+    for minutes, stage_ages in (
+        (5, {"easy": 0, "normal": 0, "hard": 0}),
+        (1, {"easy": 15, "normal": 20, "hard": 40}),
+        (1, {"easy": 60, "normal": 90, "hard": 160}),
+    ):
+        decays = {}
+        for diff in ("easy", "normal", "hard"):
+            h = Hamster(f"펫_{diff}", difficulty=diff)
+            h.age = stage_ages[diff]
+            h.hunger, h.happiness, h.cleanliness = 80, 80, 80
+            h.tick(minutes)
+            decays[diff] = 80 - h.hunger
+        assert decays["easy"] < decays["normal"] < decays["hard"], (
+            f"Expected easy < normal < hard decay for {stage_ages} ({minutes}m), got {decays}"
+        )
+
+    # 2) Easy 피로도 완화 (1.0 / 0.85 / 0.65 -> +20 / +17 / +13) vs Hard (1.0 / 0.7 / 0.4 -> +20 / +14 / +8)
+    h_easy = Hamster("이지피로", difficulty="easy")
+    h_easy.hunger = 10
+    h_easy.feed()
+    assert h_easy.hunger == 30
+    h_easy.feed()
+    assert h_easy.hunger == 47
+    h_easy.feed()
+    assert h_easy.hunger == 60
+
+    h_hard = Hamster("하드피로", difficulty="hard")
+    h_hard.hunger = 10
+    h_hard.feed()
+    assert h_hard.hunger == 30
+    h_hard.feed()
+    assert h_hard.hunger == 44
+    h_hard.feed()
+    assert h_hard.hunger == 52
+
+    # 3) Easy 연쇄 붕괴 임계치 <= 20 (1.25x): 25에서는 미발동, 20에서는 발동
+    h_easy_no_cascade = Hamster("이지25", difficulty="easy")
+    h_easy_no_cascade.age = 0  # baby: 7 * 0.75 * 0.72 = 3.78 -> round = 4
+    h_easy_no_cascade.hunger = h_easy_no_cascade.happiness = h_easy_no_cascade.cleanliness = 25
+    h_easy_no_cascade.tick(1)
+    assert h_easy_no_cascade.hunger == 21  # -4 (연쇄 미발동)
+
+    h_easy_cascade = Hamster("이지20", difficulty="easy")
+    h_easy_cascade.age = 0  # baby: base round = 4 -> 4 * 1.25 = 5
+    h_easy_cascade.hunger = h_easy_cascade.happiness = h_easy_cascade.cleanliness = 20
+    h_easy_cascade.tick(1)
+    assert h_easy_cascade.hunger == 15  # -5 (연쇄 1.25x 발동)
+
+    # 4) 난이도별 긍정/부정 이벤트 확률 경계 확인 (roll = 0.16 -> easy 긍정, normal 부정, hard 부정)
+    monkeypatch.setattr("game.models.random.random", lambda: 0.16)
+    monkeypatch.setattr("game.models.random.choice", lambda seq: seq[0])
+
+    ev_easy = Hamster("이벤이지", difficulty="easy").generate_event()
+    ev_normal = Hamster("이벤노말", difficulty="normal").generate_event()
+    ev_hard = Hamster("이벤하드", difficulty="hard").generate_event()
+    assert ev_easy is not None and "간식을 발견" in ev_easy
+    assert ev_normal is not None and "밥을 엎었다" in ev_normal
+    assert ev_hard is not None and "밥을 엎었다" in ev_hard
+
+    # roll = 0.28 -> easy baby(0.18+0.10=0.28) 미발생, normal baby(0.15+0.12=0.27) 미발생, hard baby(0.15+0.15=0.30) 부정 발생
+    monkeypatch.setattr("game.models.random.random", lambda: 0.28)
+    assert Hamster("이벤이지2", difficulty="easy").generate_event() is None
+    assert Hamster("이벤노말2", difficulty="normal").generate_event() is None
+    ev_hard_neg = Hamster("이벤하드2", difficulty="hard").generate_event()
+    assert ev_hard_neg is not None and "밥을 엎었다" in ev_hard_neg
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_python_js_difficulty_and_daily_run_parity():
+    """Python Hamster와 JS engine.js의 난이도별 감소/피로도/연쇄 및 일일 챌린지 실행 결과 일치를 검증한다."""
+    py_daily = Hamster("패리티", animal_type="hamster", difficulty="normal", daily_date="2026-12-22")
+    actions = ["feed", "play", "clean", "feed", "play", "clean", "feed", "play", "clean", "feed"]
+    py_events = []
+    for act in actions:
+        _, ev = perform_action(py_daily, act)
+        py_events.append(ev)
+
+    py_snapshot = {
+        "hunger": py_daily.hunger,
+        "happiness": py_daily.happiness,
+        "cleanliness": py_daily.cleanliness,
+        "age": py_daily.age,
+        "is_alive": py_daily.is_alive,
+        "daily_rng_state": py_daily.daily_rng_state,
+        "events": py_events,
+    }
+
+    script = f"""
+    const assert = require("assert");
+    const engine = require({json.dumps(str(DOCS_DIR / "engine.js"))});
+
+    // 1) Easy < Normal < Hard 감소량 순서 (baby 5틱, child 1틱, adult 1틱)
+    const fixedHalf = () => 0.5; // 0.7 + 0.5 * 0.6 = 1.0
+    for (const [mins, ages] of [
+      [5, {{ easy: 0, normal: 0, hard: 0 }}],
+      [1, {{ easy: 15, normal: 20, hard: 40 }}],
+      [1, {{ easy: 60, normal: 90, hard: 160 }}],
+    ]) {{
+      const decays = {{}};
+      for (const diff of ["easy", "normal", "hard"]) {{
+        const p = engine.createPet("펫", "hamster", diff);
+        p.age = ages[diff];
+        p.hunger = p.happiness = p.cleanliness = 80;
+        engine.tickPet(p, mins, fixedHalf);
+        decays[diff] = 80 - p.hunger;
+      }}
+      assert(decays.easy < decays.normal && decays.normal < decays.hard, JSON.stringify(decays));
+    }}
+
+    // 2) Easy 피로도 완화 (+20 / +17 / +13) & 연쇄 붕괴 임계치 <= 20 (1.25x)
+    const pe = engine.createPet("이지", "hamster", "easy");
+    pe.hunger = 10;
+    engine.applyCareAction(pe, "feed");
+    assert.strictEqual(pe.hunger, 30);
+    engine.applyCareAction(pe, "feed");
+    assert.strictEqual(pe.hunger, 47);
+    engine.applyCareAction(pe, "feed");
+    assert.strictEqual(pe.hunger, 60);
+
+    const pe25 = engine.createPet("이지25", "hamster", "easy");
+    pe25.hunger = pe25.happiness = pe25.cleanliness = 25;
+    engine.tickPet(pe25, 1, fixedHalf);
+    assert.strictEqual(pe25.hunger, 21);
+
+    const pe20 = engine.createPet("이지20", "hamster", "easy");
+    pe20.hunger = pe20.happiness = pe20.cleanliness = 20;
+    engine.tickPet(pe20, 1, fixedHalf);
+    assert.strictEqual(pe20.hunger, 15);
+
+    // 3) Python vs JS 일일 챌린지 10턴 시뮬레이션 완전 일치 검증
+    const pySnap = {json.dumps(py_snapshot)};
+    const sess = engine.createSession();
+    engine.handleSessionAction(sess, {{
+      action: "start",
+      name: "패리티",
+      animal_type: "hamster",
+      difficulty: "normal",
+      daily_mode: true,
+      daily_date: "2026-12-22",
+    }});
+    const acts = {json.dumps(actions)};
+    const jsEvents = [];
+    for (const a of acts) {{
+      sess.toast = "";
+      engine.handleSessionAction(sess, {{ action: a }});
+      jsEvents.push(sess.toast || null);
+    }}
+    const gs = engine.buildGameState(sess);
+    assert.strictEqual(gs.hamster.hunger, pySnap.hunger);
+    assert.strictEqual(gs.hamster.happiness, pySnap.happiness);
+    assert.strictEqual(gs.hamster.cleanliness, pySnap.cleanliness);
+    assert.strictEqual(gs.hamster.age, pySnap.age);
+    assert.strictEqual(gs.hamster.is_alive, pySnap.is_alive);
+    assert.strictEqual(gs.hamster.daily_rng_state, pySnap.daily_rng_state);
+    assert.deepStrictEqual(jsEvents, pySnap.events);
+    console.log("BALANCE_PARITY_OK");
+    """
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert "BALANCE_PARITY_OK" in run.stdout
