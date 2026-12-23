@@ -513,6 +513,7 @@ function buildActionOverlay(animal, action) {
 function onActionClick(action) {
   if (window._actionPlaying) return;
   window._actionPlaying = true;
+  if (typeof playSfx === "function") playSfx("action");
 
   const animal = window._currentAnimal || "hamster";
 
