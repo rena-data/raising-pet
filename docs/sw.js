@@ -1,5 +1,5 @@
 /* sw.js - Raising Pet PWA 오프라인 정적 에셋 캐시 */
-const CACHE_NAME = "raising-pet-v2";
+const CACHE_NAME = "raising-pet-v3";
 const STATIC_ASSETS = [
   "./",
   "./index.html",

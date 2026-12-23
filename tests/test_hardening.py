@@ -737,9 +737,9 @@ def test_python_hamster_daily_seeded_determinism():
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_daily_prng_bit_exact_python_js_parity_restore_and_cache_bump():
     """Python과 JS의 일일 PRNG 비트 단위 일치, JS 세이브 복원 RNG 연속성, 난이도 고정, SW 캐시 버전을 검증."""
-    # 1) PWA SW 캐시 버전 갱신 확인 (v1 무효화)
+    # 1) PWA SW 캐시 버전 갱신 확인 (이전 버전 무효화)
     sw_code = (DOCS_DIR / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "raising-pet-v2"' in sw_code
+    assert 'CACHE_NAME = "raising-pet-v3"' in sw_code
 
     # 2) Python vs JS Mulberry32 / FNV-1a 비트 단위 일치 검증
     dates = ["2026-12-22", "2026-01-01", "2030-07-04"]
@@ -995,3 +995,282 @@ def test_daily_seeded_challenge_prng_engine_ui_and_xss():
     run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
     assert run.returncode == 0, run.stderr
     assert "DAILY_CHALLENGE_OK" in run.stdout
+
+
+# ═══════════════════════════════════════════════════════
+# 7. 8-bit Web Audio SFX, 스탯 델타 플로팅, 명예의 전당 모드 탭 & v3 캐시
+# ═══════════════════════════════════════════════════════
+
+
+def test_pwa_cache_v3_and_floating_delta_hall_tabs_css_and_sync():
+    sw_code = (DOCS_DIR / "sw.js").read_text(encoding="utf-8")
+    assert 'CACHE_NAME = "raising-pet-v3"' in sw_code
+
+    styles_css = (UI_FRONTEND_DIR / "styles.css").read_text(encoding="utf-8")
+    assert "@keyframes statDeltaFloat" in styles_css
+    assert ".stat-delta-float" in styles_css
+    assert ".stat-delta-float.positive" in styles_css
+    assert ".stat-delta-float.negative" in styles_css
+    assert ".sfx-toggle-btn" in styles_css
+    assert ".lb-tabs" in styles_css
+    assert ".lb-tab-btn.active" in styles_css
+
+    for filename in SHARED_WEB_ASSETS:
+        assert (DOCS_DIR / filename).read_text(encoding="utf-8") == (
+            UI_FRONTEND_DIR / filename
+        ).read_text(encoding="utf-8"), f"Out of sync: {filename}"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_retro_sfx_stat_deltas_and_hall_of_fame_tabs():
+    script = f"""
+    const fs = require("fs");
+    const vm = require("vm");
+    const assert = require("assert");
+
+    const store = new Map();
+    const mockStorage = {{
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+      key: (i) => Array.from(store.keys())[i] ?? null,
+      get length() {{ return store.size; }},
+    }};
+
+    function makeMockElement(tag) {{
+      const attrs = {{}};
+      const classes = new Set();
+      const children = [];
+      const el = {{
+        tagName: tag.toUpperCase(),
+        textContent: "",
+        title: "",
+        parentNode: null,
+        children,
+        classList: {{
+          add: (c) => classes.add(c),
+          remove: (c) => classes.delete(c),
+          toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
+          contains: (c) => classes.has(c),
+        }},
+        setAttribute: (k, v) => {{ attrs[k] = String(v); }},
+        getAttribute: (k) => attrs[k] ?? null,
+        appendChild: (child) => {{ child.parentNode = el; children.push(child); return child; }},
+        remove: () => {{
+          if (el.parentNode) {{
+            const idx = el.parentNode.children.indexOf(el);
+            if (idx >= 0) el.parentNode.children.splice(idx, 1);
+            el.parentNode = null;
+          }}
+        }},
+        querySelectorAll: () => [],
+      }};
+      return el;
+    }}
+
+    const sfxBtn = makeMockElement("button");
+    sfxBtn.textContent = "🔊";
+    const statusHosts = {{
+      "bar-hunger": {{ host: makeMockElement("div") }},
+      "bar-happy": {{ host: makeMockElement("div") }},
+      "bar-clean": {{ host: makeMockElement("div") }},
+    }};
+    const bars = {{}};
+    for (const [barId, info] of Object.entries(statusHosts)) {{
+      bars[barId] = {{
+        parentNode: info.host,
+        closest: (sel) => (sel === ".status-item" ? info.host : null),
+      }};
+    }}
+
+    const mockDoc = {{
+      addEventListener: () => {{}},
+      getElementById: (id) => bars[id] || null,
+      querySelectorAll: (sel) => (sel === ".sfx-toggle-btn" ? [sfxBtn] : []),
+      createElement: (tag) => makeMockElement(tag),
+      body: makeMockElement("body"),
+    }};
+
+    const mockWindow = {{
+      IS_STATIC_MODE: true,
+      parent: {{ postMessage: () => {{}} }},
+      addEventListener: () => {{}},
+      location: {{ href: "https://example.com/pet" }},
+    }};
+
+    const ctx = {{
+      window: mockWindow,
+      document: mockDoc,
+      localStorage: mockStorage,
+      setTimeout: (fn) => {{ return 1; }},
+      clearTimeout: () => {{}},
+      clearInterval: () => {{}},
+    }};
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "constants.js"))}, "utf8"), ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "animals.js"))}, "utf8"), ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "screens.js"))}, "utf8"), ctx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "app.js"))}, "utf8"), ctx);
+
+    // 1) SFX 기본 ON & AudioContext 미지원 환경에서 graceful no-op
+    assert.strictEqual(ctx.isSfxEnabled(), true);
+    assert.strictEqual(ctx.playSfx("action"), false);
+    assert.strictEqual(ctx.playSfx("positive"), false);
+    assert.strictEqual(ctx.playSfx("danger"), false);
+    assert.strictEqual(ctx.playSfx("gameover"), false);
+
+    // 2) Mock AudioContext로 4종 8-bit 효과음 합성 검증
+    let oscCount = 0;
+    let startedCount = 0;
+    let stoppedCount = 0;
+    mockWindow.AudioContext = function MockAudioContext() {{
+      this.currentTime = 1.0;
+      this.state = "running";
+      this.destination = {{}};
+      this.createOscillator = () => {{
+        oscCount++;
+        return {{
+          type: "sine",
+          frequency: {{ setValueAtTime: () => {{}} }},
+          connect: () => {{}},
+          start: () => {{ startedCount++; }},
+          stop: () => {{ stoppedCount++; }},
+        }};
+      }};
+      this.createGain = () => ({{
+        gain: {{
+          setValueAtTime: () => {{}},
+          linearRampToValueAtTime: () => {{}},
+          exponentialRampToValueAtTime: () => {{}},
+        }},
+        connect: () => {{}},
+      }});
+    }};
+
+    assert.strictEqual(ctx.playSfx("action"), true);
+    assert.strictEqual(ctx.playSfx("positive"), true);
+    assert.strictEqual(ctx.playSfx("danger"), true);
+    assert.strictEqual(ctx.playSfx("gameover"), true);
+    assert(oscCount >= 12, "Expected 8-bit multi-note oscillators, got " + oscCount);
+    assert.strictEqual(startedCount, oscCount);
+    assert.strictEqual(stoppedCount, oscCount);
+
+    // 3) SFX 토글 & localStorage 영속화 검증
+    assert.strictEqual(ctx.toggleSfx(), false);
+    assert.strictEqual(ctx.isSfxEnabled(), false);
+    assert.strictEqual(mockStorage.getItem("raising_pet_sfx_enabled_v1"), "false");
+    assert.strictEqual(sfxBtn.textContent, "🔇");
+    assert.strictEqual(sfxBtn.getAttribute("aria-pressed"), "false");
+    const oscBeforeMuted = oscCount;
+    assert.strictEqual(ctx.playSfx("action"), false);
+    assert.strictEqual(oscCount, oscBeforeMuted);
+
+    assert.strictEqual(ctx.toggleSfx(), true);
+    assert.strictEqual(ctx.isSfxEnabled(), true);
+    assert.strictEqual(mockStorage.getItem("raising_pet_sfx_enabled_v1"), "true");
+    assert.strictEqual(sfxBtn.textContent, "🔊");
+    assert.strictEqual(sfxBtn.getAttribute("aria-pressed"), "true");
+    assert(oscCount > oscBeforeMuted);
+
+    // 시작/게임 화면에 효과음 토글 버튼 렌더링 확인
+    const startHtml = ctx.renderStartScreen();
+    assert(startHtml.includes('id="sfxToggleBtn"'));
+    assert(startHtml.includes('onclick="toggleSfx()"'));
+    assert(startHtml.includes("🔊"));
+
+    const playHtml = ctx.renderGameScreen({{
+      hamster: {{ name: "콩이", animal_type: "hamster", age: 3, hunger: 50, happiness: 50, cleanliness: 50 }},
+      mood: "normal",
+      logs: [],
+    }});
+    assert(playHtml.includes('id="sfxToggleBtn"'));
+    assert(playHtml.includes("🔊"));
+
+    // 3b) localStorage 차단/예외 환경에서도 인메모리 음소거 토글 동작 검증
+    const blockedCtx = {{
+      window: Object.assign({{}}, mockWindow, {{ _sfxAudioCtx: null }}),
+      document: mockDoc,
+      localStorage: {{
+        getItem: () => {{ throw new Error("SecurityError: blocked"); }},
+        setItem: () => {{ throw new Error("QuotaExceededError: blocked"); }},
+      }},
+      setTimeout: () => 1,
+      clearTimeout: () => {{}},
+      clearInterval: () => {{}},
+    }};
+    vm.createContext(blockedCtx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "constants.js"))}, "utf8"), blockedCtx);
+    vm.runInContext(fs.readFileSync({json.dumps(str(DOCS_DIR / "app.js"))}, "utf8"), blockedCtx);
+    assert.strictEqual(blockedCtx.isSfxEnabled(), true);
+    assert.strictEqual(blockedCtx.toggleSfx(), false);
+    assert.strictEqual(blockedCtx.isSfxEnabled(), false);
+    assert.strictEqual(blockedCtx.playSfx("action"), false);
+    assert.strictEqual(blockedCtx.toggleSfx(), true);
+    assert.strictEqual(blockedCtx.isSfxEnabled(), true);
+    assert.strictEqual(blockedCtx.playSfx("action"), true);
+
+    // 4) 스탯 변화 플로팅 텍스트 (+15 / -10) 검증
+    assert.strictEqual(ctx.formatStatDelta(15), "+15");
+    assert.strictEqual(ctx.formatStatDelta(-10), "-10");
+    assert.strictEqual(ctx.formatStatDelta(0), "");
+
+    const spawned = ctx.showStatDeltas({{ hunger: 15, happiness: -10, cleanliness: 0 }});
+    assert.strictEqual(spawned.length, 2);
+    assert.strictEqual(statusHosts["bar-hunger"].host.children.length, 1);
+    assert.strictEqual(statusHosts["bar-hunger"].host.children[0].textContent, "+15");
+    assert(statusHosts["bar-hunger"].host.children[0].className.includes("stat-delta-float positive"));
+    assert.strictEqual(statusHosts["bar-happy"].host.children.length, 1);
+    assert.strictEqual(statusHosts["bar-happy"].host.children[0].textContent, "-10");
+    assert(statusHosts["bar-happy"].host.children[0].className.includes("stat-delta-float negative"));
+    assert.strictEqual(statusHosts["bar-clean"].host.children.length, 0);
+
+    // 5) 명예의 전당 모드 탭 ('🏆 전체' / '🎮 일반' / '🗓️ 오늘의 챌린지') 검증
+    for (let i = 1; i <= 5; i++) {{
+      ctx.recordLeaderboardEntry({{ name: "일반펫" + i, animal_type: "dog", age: 50 + i * 10 }}, "2026.12.0" + i);
+    }}
+    ctx.recordLeaderboardEntry(
+      {{ name: "챌린지펫A", animal_type: "cat", age: 35, daily_mode: true, daily_date: "2026-12-22" }},
+      "2026.12.22"
+    );
+    ctx.recordLeaderboardEntry(
+      {{ name: "챌린지펫B", animal_type: "rabbit", age: 75, daily_mode: true, daily_date: "2026-12-23" }},
+      "2026.12.23"
+    );
+
+    const allTop = Array.from(ctx.loadLeaderboard("all"));
+    const normalTop = Array.from(ctx.loadLeaderboard("normal"));
+    const dailyTop = Array.from(ctx.loadLeaderboard("daily"));
+    assert.strictEqual(allTop.length, 5);
+    assert.strictEqual(normalTop.length, 5);
+    assert.strictEqual(dailyTop.length, 2);
+    assert(normalTop.every((e) => e.mode === "normal"));
+    assert(dailyTop.every((e) => e.mode === "daily"));
+    assert.deepStrictEqual(dailyTop.map((e) => e.name), ["챌린지펫B", "챌린지펫A"]);
+    assert(allTop.some((e) => e.name === "챌린지펫B"));
+
+    const modalHtml = ctx.renderCollectionModal();
+    assert(modalHtml.includes("🏆 전체"));
+    assert(modalHtml.includes("🎮 일반"));
+    assert(modalHtml.includes("🗓️ 오늘의 챌린지"));
+    assert(modalHtml.includes("selectLeaderboardTab('all')"));
+    assert(modalHtml.includes("selectLeaderboardTab('normal')"));
+    assert(modalHtml.includes("selectLeaderboardTab('daily')"));
+
+    ctx.selectLeaderboardTab("daily");
+    const dailySectionHtml = ctx.renderLeaderboardSection({{ embedded: true }});
+    assert(dailySectionHtml.includes('data-lb-active="daily"'));
+    assert(dailySectionHtml.includes("챌린지펫B"));
+    assert(dailySectionHtml.includes("챌린지펫A"));
+    assert(!dailySectionHtml.includes("일반펫5"));
+
+    ctx.selectLeaderboardTab("normal");
+    const normalSectionHtml = ctx.renderLeaderboardSection({{ embedded: true }});
+    assert(normalSectionHtml.includes('data-lb-active="normal"'));
+    assert(normalSectionHtml.includes("일반펫5"));
+    assert(!normalSectionHtml.includes("챌린지펫B"));
+
+    console.log("SFX_FLOATS_HALL_TABS_OK");
+    """
+    run = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert "SFX_FLOATS_HALL_TABS_OK" in run.stdout

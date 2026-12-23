@@ -25,6 +25,8 @@ window._selectedDifficulty = "normal";
 window._currentSaveKey = null;
 window._dailyChallengeMode = false;
 window._dailyChallengeDate = "";
+window._leaderboardTab = "all";
+window._lastRenderedStats = null;
 
 /* ══════════════════════════════════════════════════════
    STREAMLIT COMMUNICATION
@@ -543,6 +545,10 @@ function _normalizeLeaderboardEntry(raw) {
   var date = _formatLeaderboardDate(raw.date);
   var recordedAtNum = Number(raw.recorded_at);
   var recordedAt = Number.isFinite(recordedAtNum) && recordedAtNum > 0 ? recordedAtNum : 0;
+  var isDaily = raw.mode === "daily" || Boolean(raw.daily_mode);
+  var mode = isDaily ? "daily" : "normal";
+  var dailyDate = (typeof raw.daily_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.daily_date.trim()))
+    ? raw.daily_date.trim() : "";
   return {
     name: name,
     species: species,
@@ -550,19 +556,25 @@ function _normalizeLeaderboardEntry(raw) {
     title: title,
     date: date,
     recorded_at: recordedAt,
+    mode: mode,
+    daily_date: dailyDate,
   };
 }
 
-function _sortAndCapLeaderboard(entries) {
+function _sortLeaderboardEntries(entries) {
   var list = Array.isArray(entries) ? entries.slice() : [];
   list.sort(function(a, b) {
     if (b.age !== a.age) return b.age - a.age;
     return (b.recorded_at || 0) - (a.recorded_at || 0);
   });
-  return list.slice(0, LEADERBOARD_MAX);
+  return list;
 }
 
-function loadLeaderboard() {
+function _sortAndCapLeaderboard(entries) {
+  return _sortLeaderboardEntries(entries).slice(0, LEADERBOARD_MAX);
+}
+
+function _loadAllLeaderboardEntries() {
   try {
     var raw = localStorage.getItem(LEADERBOARD_KEY);
     if (!raw) return [];
@@ -573,18 +585,28 @@ function loadLeaderboard() {
       var item = _normalizeLeaderboardEntry(parsed[i]);
       if (item) normalized.push(item);
     }
-    return _sortAndCapLeaderboard(normalized);
+    return _sortLeaderboardEntries(normalized);
   } catch (e) {
     return [];
   }
 }
 
+function loadLeaderboard(mode) {
+  var all = _loadAllLeaderboardEntries();
+  if (mode === "normal" || mode === "daily") {
+    var filtered = all.filter(function(item) { return item.mode === mode; });
+    return _sortAndCapLeaderboard(filtered);
+  }
+  return _sortAndCapLeaderboard(all);
+}
+
 function recordLeaderboardEntry(hamster, dateStr) {
-  var current = loadLeaderboard();
+  var currentAll = _loadAllLeaderboardEntries();
   if (!hamster || typeof hamster !== "object") {
-    return { entries: current, rank: -1, entry: null };
+    return { entries: _sortAndCapLeaderboard(currentAll), rank: -1, modeRank: -1, entry: null };
   }
   var nowTs = Date.now();
+  var isDaily = hamster.mode === "daily" || Boolean(hamster.daily_mode);
   var entry = _normalizeLeaderboardEntry({
     name: hamster.name,
     species: hamster.species || hamster.animal_type,
@@ -592,22 +614,37 @@ function recordLeaderboardEntry(hamster, dateStr) {
     title: hamster.title,
     date: dateStr || _formatLeaderboardDate(new Date(nowTs)),
     recorded_at: nowTs,
+    mode: isDaily ? "daily" : "normal",
+    daily_mode: isDaily,
+    daily_date: hamster.daily_date || "",
   });
   if (!entry) {
-    return { entries: current, rank: -1, entry: null };
+    return { entries: _sortAndCapLeaderboard(currentAll), rank: -1, modeRank: -1, entry: null };
   }
-  var merged = _sortAndCapLeaderboard(current.concat([entry]));
+  var combined = currentAll.concat([entry]);
+  var normalTop = _sortAndCapLeaderboard(combined.filter(function(item) { return item.mode !== "daily"; }));
+  var dailyTop = _sortAndCapLeaderboard(combined.filter(function(item) { return item.mode === "daily"; }));
+  var persisted = _sortLeaderboardEntries(normalTop.concat(dailyTop));
   try {
-    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(merged));
+    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(persisted));
   } catch (e) {}
+  var mergedOverall = _sortAndCapLeaderboard(persisted);
   var rank = -1;
-  for (var i = 0; i < merged.length; i++) {
-    if (merged[i] === entry) {
+  for (var i = 0; i < mergedOverall.length; i++) {
+    if (mergedOverall[i] === entry) {
       rank = i + 1;
       break;
     }
   }
-  return { entries: merged, rank: rank, entry: entry };
+  var modeList = entry.mode === "daily" ? dailyTop : normalTop;
+  var modeRank = -1;
+  for (var j = 0; j < modeList.length; j++) {
+    if (modeList[j] === entry) {
+      modeRank = j + 1;
+      break;
+    }
+  }
+  return { entries: mergedOverall, rank: rank, modeRank: modeRank, entry: entry };
 }
 
 /* ══════════════════════════════════════════════════════

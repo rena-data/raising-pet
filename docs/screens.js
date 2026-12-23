@@ -7,6 +7,14 @@
  *   buildAnimalSVG, getGrowthStage, getGrowthThresholds
  */
 
+function renderSfxToggleButton() {
+  var enabled = typeof isSfxEnabled === "function" ? isSfxEnabled() : true;
+  var icon = enabled ? "🔊" : "🔇";
+  var label = enabled ? "효과음 끄기" : "효과음 켜기";
+  var mutedCls = enabled ? "" : " muted";
+  return '<button type="button" class="home-btn sfx-toggle-btn' + mutedCls + '" id="sfxToggleBtn" onclick="toggleSfx()" aria-pressed="' + (enabled ? "true" : "false") + '" aria-label="' + label + '" title="' + label + '">' + icon + '</button>';
+}
+
 /* ══════════════════════════════════════════════════════
    시작 화면
    ══════════════════════════════════════════════════════ */
@@ -51,6 +59,7 @@ function renderStartScreen() {
 
   return '<div class="game-container start-screen fancy-start">'
     + '<div class="fp-wrap">' + paws + '</div>'
+    + '<div class="start-top-bar">' + renderSfxToggleButton() + '</div>'
     /* hero */
     + '<div class="hero-section">'
     +   '<div class="start-icon" id="startIcon">🐾</div>'
@@ -151,7 +160,10 @@ function renderGameScreen(s) {
   return `
   <div class="${containerCls}" id="game-screen">
     <div class="top-nav">
-      <button class="home-btn collection-nav-btn" onclick="showCollectionModal()">📖 도감</button>
+      <div class="top-nav-left">
+        <button class="home-btn collection-nav-btn" onclick="showCollectionModal()">📖 도감</button>
+        ${renderSfxToggleButton()}
+      </div>
       <button class="home-btn" onclick="onGoHome()">🏠 홈으로</button>
     </div>
     <div class="section-header">📊 상태</div>
@@ -732,14 +744,35 @@ function renderCollectionModal() {
 /* ══════════════════════════════════════════════════════
    명예의 전당 (TOP 5) 섹션 렌더러
    ══════════════════════════════════════════════════════ */
+var LEADERBOARD_TABS = [
+  { key: "all", label: "🏆 전체" },
+  { key: "normal", label: "🎮 일반" },
+  { key: "daily", label: "🗓️ 오늘의 챌린지" },
+];
+
 function renderLeaderboardSection(options) {
   const opts = options || {};
-  const entries = typeof loadLeaderboard === "function" ? loadLeaderboard() : [];
+  const rawMode = opts.mode || (typeof window !== "undefined" && window._leaderboardTab) || "all";
+  const activeMode = (rawMode === "normal" || rawMode === "daily") ? rawMode : "all";
+  const entries = typeof loadLeaderboard === "function" ? loadLeaderboard(activeMode) : [];
   const medals = ["🥇", "🥈", "🥉", "4", "5"];
+
+  const tabsHtml = '<div class="lb-tabs" role="tablist" aria-label="명예의 전당 모드 필터">'
+    + LEADERBOARD_TABS.map(function(tab) {
+      const isActive = tab.key === activeMode;
+      return `<button type="button" class="lb-tab-btn${isActive ? " active" : ""}" role="tab" aria-selected="${isActive ? "true" : "false"}" data-lb-tab="${tab.key}" onclick="selectLeaderboardTab('${tab.key}')">${tab.label}</button>`;
+    }).join("")
+    + '</div>';
+
+  const emptyMsg = activeMode === "daily"
+    ? "아직 오늘의 챌린지 기록이 없어요. 챌린지에 도전해보세요!"
+    : (activeMode === "normal"
+      ? "아직 일반 모드 기록이 없어요. 첫 전설의 집사가 되어보세요!"
+      : "아직 등록된 기록이 없어요. 첫 전설의 집사가 되어보세요!");
 
   let bodyHtml = "";
   if (!entries.length) {
-    bodyHtml = '<div class="lb-empty">아직 등록된 기록이 없어요. 첫 전설의 집사가 되어보세요!</div>';
+    bodyHtml = `<div class="lb-empty">${emptyMsg}</div>`;
   } else {
     bodyHtml = '<div class="lb-list">' + entries.map(function(entry, idx) {
       const rankBadge = medals[idx] || String(idx + 1);
@@ -752,12 +785,15 @@ function renderLeaderboardSection(options) {
       const safeTitle = escHtml(entry.title || "");
       const safeDate = escHtml(entry.date || "");
       const safeAge = Math.max(0, Math.floor(Number(entry.age) || 0));
+      const modePill = entry.mode === "daily"
+        ? '<span class="lb-mode-pill daily" title="오늘의 챌린지 기록">🗓️</span>'
+        : "";
 
-      return `<div class="lb-row${rankCls}">
+      return `<div class="lb-row${rankCls}" data-lb-mode="${entry.mode === "daily" ? "daily" : "normal"}">
         <span class="lb-rank">${rankBadge}</span>
         <span class="lb-pet-emoji">${emoji}</span>
         <div class="lb-info">
-          <div class="lb-name-line"><span class="lb-name">${safeName}</span> <span class="lb-species">${safeSpecies}</span></div>
+          <div class="lb-name-line"><span class="lb-name">${safeName}</span> <span class="lb-species">${safeSpecies}</span>${modePill}</div>
           <div class="lb-sub-line"><span class="lb-title">${safeTitle}</span><span class="lb-date">${safeDate}</span></div>
         </div>
         <div class="lb-score">${safeAge}턴</div>
@@ -765,11 +801,15 @@ function renderLeaderboardSection(options) {
     }).join("") + '</div>';
   }
 
+  const embeddedAttr = opts.embedded ? "true" : "false";
+  const compactAttr = opts.compact ? "true" : "false";
+
   if (opts.embedded) {
-    return `<div class="lb-embedded">${bodyHtml}</div>`;
+    return `<div class="lb-embedded" data-lb-container="true" data-lb-embedded="${embeddedAttr}" data-lb-compact="${compactAttr}" data-lb-active="${activeMode}">${tabsHtml}${bodyHtml}</div>`;
   }
-  return `<div class="fc lb-card${opts.compact ? " lb-compact" : ""}">
+  return `<div class="fc lb-card${opts.compact ? " lb-compact" : ""}" data-lb-container="true" data-lb-embedded="${embeddedAttr}" data-lb-compact="${compactAttr}" data-lb-active="${activeMode}">
     <div class="fc-label lb-header">🏆 명예의 전당 (TOP 5)</div>
+    ${tabsHtml}
     ${bodyHtml}
   </div>`;
 }

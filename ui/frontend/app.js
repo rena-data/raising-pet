@@ -1,6 +1,203 @@
 /* app.js - 메인 앱 로직 & 이벤트 핸들러 */
 
 /* ══════════════════════════════════════════════════════
+   ZERO-ASSET 8-BIT WEB AUDIO SFX SYNTHESIZER
+   ══════════════════════════════════════════════════════ */
+var SFX_STORAGE_KEY = "raising_pet_sfx_enabled_v1";
+var _sfxEnabled = null;
+
+function isSfxEnabled() {
+  if (_sfxEnabled === null) {
+    try {
+      _sfxEnabled = localStorage.getItem(SFX_STORAGE_KEY) !== "false";
+    } catch (e) {
+      _sfxEnabled = true;
+    }
+  }
+  return _sfxEnabled;
+}
+
+function setSfxEnabled(enabled) {
+  _sfxEnabled = Boolean(enabled);
+  try {
+    localStorage.setItem(SFX_STORAGE_KEY, _sfxEnabled ? "true" : "false");
+  } catch (e) {}
+}
+
+function syncSfxToggleButtons() {
+  if (typeof document === "undefined" || !document.querySelectorAll) return;
+  var enabled = isSfxEnabled();
+  var icon = enabled ? "🔊" : "🔇";
+  var label = enabled ? "효과음 끄기" : "효과음 켜기";
+  var buttons = document.querySelectorAll(".sfx-toggle-btn");
+  buttons.forEach(function(btn) {
+    btn.textContent = icon;
+    btn.classList.toggle("muted", !enabled);
+    btn.setAttribute("aria-pressed", enabled ? "true" : "false");
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+  });
+}
+
+function getSfxContext() {
+  if (typeof window === "undefined") return null;
+  var AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (typeof AudioCtx !== "function") return null;
+  try {
+    if (!window._sfxAudioCtx) {
+      window._sfxAudioCtx = new AudioCtx();
+    }
+    if (window._sfxAudioCtx.state === "suspended" && typeof window._sfxAudioCtx.resume === "function") {
+      var res = window._sfxAudioCtx.resume();
+      if (res && typeof res.catch === "function") res.catch(function() {});
+    }
+    return window._sfxAudioCtx;
+  } catch (e) {
+    return null;
+  }
+}
+
+function playSfx(type) {
+  if (!isSfxEnabled()) return false;
+  var ctx = getSfxContext();
+  if (!ctx || typeof ctx.createOscillator !== "function" || typeof ctx.createGain !== "function") {
+    return false;
+  }
+  var patterns = {
+    action: [
+      { freq: 523.25, dur: 0.055, wave: "square", gain: 0.08 },
+      { freq: 659.25, dur: 0.065, wave: "square", gain: 0.08 },
+    ],
+    positive: [
+      { freq: 523.25, dur: 0.055, wave: "square", gain: 0.075 },
+      { freq: 659.25, dur: 0.055, wave: "square", gain: 0.075 },
+      { freq: 783.99, dur: 0.06, wave: "square", gain: 0.08 },
+      { freq: 1046.5, dur: 0.11, wave: "square", gain: 0.085 },
+    ],
+    danger: [
+      { freq: 246.94, dur: 0.085, wave: "sawtooth", gain: 0.085 },
+      { freq: 185.0, dur: 0.12, wave: "sawtooth", gain: 0.09 },
+    ],
+    gameover: [
+      { freq: 392.0, dur: 0.12, wave: "square", gain: 0.085 },
+      { freq: 349.23, dur: 0.12, wave: "square", gain: 0.085 },
+      { freq: 311.13, dur: 0.13, wave: "square", gain: 0.085 },
+      { freq: 261.63, dur: 0.24, wave: "triangle", gain: 0.1 },
+    ],
+  };
+  var notes = patterns[type] || patterns.action;
+  try {
+    var cursor = Number(ctx.currentTime) || 0;
+    for (var i = 0; i < notes.length; i++) {
+      var n = notes[i];
+      var osc = ctx.createOscillator();
+      var gainNode = ctx.createGain();
+      osc.type = n.wave || "square";
+      if (osc.frequency && typeof osc.frequency.setValueAtTime === "function") {
+        osc.frequency.setValueAtTime(n.freq, cursor);
+      }
+      if (gainNode.gain && typeof gainNode.gain.setValueAtTime === "function") {
+        gainNode.gain.setValueAtTime(0.0001, cursor);
+        if (typeof gainNode.gain.linearRampToValueAtTime === "function") {
+          gainNode.gain.linearRampToValueAtTime(n.gain, cursor + 0.008);
+        }
+        if (typeof gainNode.gain.exponentialRampToValueAtTime === "function") {
+          gainNode.gain.exponentialRampToValueAtTime(0.0001, cursor + n.dur);
+        }
+      }
+      osc.connect(gainNode);
+      gainNode.connect(ctx.destination);
+      osc.start(cursor);
+      osc.stop(cursor + n.dur + 0.01);
+      cursor += n.dur + 0.015;
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function toggleSfx() {
+  var next = !isSfxEnabled();
+  setSfxEnabled(next);
+  syncSfxToggleButtons();
+  if (next) playSfx("positive");
+  if (typeof showToast === "function") {
+    showToast(next ? "🔊 효과음이 켜졌어요" : "🔇 효과음이 꺼졌어요");
+  }
+  return next;
+}
+
+/* ══════════════════════════════════════════════════════
+   STAT DELTA FLOATING TEXT ANIMATION
+   ══════════════════════════════════════════════════════ */
+function formatStatDelta(delta) {
+  var n = Math.round(Number(delta));
+  if (!Number.isFinite(n) || n === 0) return "";
+  return n > 0 ? ("+" + n) : String(n);
+}
+
+function showStatDeltas(deltas) {
+  if (!deltas || typeof document === "undefined") return [];
+  var targets = [
+    { key: "hunger", barId: "bar-hunger" },
+    { key: "happiness", barId: "bar-happy" },
+    { key: "cleanliness", barId: "bar-clean" },
+  ];
+  var spawned = [];
+  for (var i = 0; i < targets.length; i++) {
+    var t = targets[i];
+    var rawDelta = deltas[t.key];
+    var text = formatStatDelta(rawDelta);
+    if (!text) continue;
+    var barEl = document.getElementById(t.barId);
+    if (!barEl) continue;
+    var host = (typeof barEl.closest === "function" ? barEl.closest(".status-item") : null) || barEl.parentNode;
+    if (!host) continue;
+    var oldBadges = host.querySelectorAll ? host.querySelectorAll('.stat-delta-float[data-stat="' + t.key + '"]') : [];
+    for (var j = 0; j < oldBadges.length; j++) {
+      if (oldBadges[j] && oldBadges[j].remove) oldBadges[j].remove();
+    }
+    var badge = document.createElement("span");
+    var isPos = Number(rawDelta) > 0;
+    badge.className = "stat-delta-float " + (isPos ? "positive" : "negative");
+    badge.setAttribute("data-stat", t.key);
+    badge.setAttribute("aria-hidden", "true");
+    badge.textContent = text;
+    host.appendChild(badge);
+    spawned.push({ stat: t.key, text: text, positive: isPos });
+    (function(el) {
+      setTimeout(function() {
+        if (el && el.parentNode) el.remove();
+      }, 1150);
+    })(badge);
+  }
+  return spawned;
+}
+
+/* ══════════════════════════════════════════════════════
+   HALL OF FAME TAB SWITCHER
+   ══════════════════════════════════════════════════════ */
+function selectLeaderboardTab(mode) {
+  var valid = (mode === "normal" || mode === "daily") ? mode : "all";
+  window._leaderboardTab = valid;
+  if (typeof document === "undefined" || !document.querySelectorAll || typeof renderLeaderboardSection !== "function") {
+    return valid;
+  }
+  var containers = document.querySelectorAll('[data-lb-container="true"]');
+  containers.forEach(function(el) {
+    var embedded = el.dataset && el.dataset.lbEmbedded === "true";
+    var compact = el.dataset && el.dataset.lbCompact === "true";
+    var wrap = document.createElement("div");
+    wrap.innerHTML = renderLeaderboardSection({ embedded: embedded, compact: compact, mode: valid });
+    if (wrap.firstElementChild && typeof el.replaceWith === "function") {
+      el.replaceWith(wrap.firstElementChild);
+    }
+  });
+  return valid;
+}
+
+/* ══════════════════════════════════════════════════════
    COOKIE CONSENT BANNER
    ══════════════════════════════════════════════════════ */
 function showConsentBanner() {
@@ -321,6 +518,7 @@ function onRender(event) {
   if (gs.screen === "start") {
     window._currentSaveKey = null;
     window._lastRecordedGameOverKey = null;
+    window._lastRenderedStats = null;
     clearInterval(window._bubbleTimer); clearTimeout(window._bubbleFirstTimer); clearInterval(window._decayTimer);
     /* 부드러운 화면 전환: 기존 화면을 페이드아웃 후 시작 화면 표시 */
     if (app.querySelector("#game-screen") || app.querySelector(".gameover-screen")) {
@@ -336,6 +534,7 @@ function onRender(event) {
       setTimeout(function() { var inp = document.getElementById("nameInput"); if (inp) inp.focus(); }, 100);
     }
   } else if (gs.screen === "gameover") {
+    window._lastRenderedStats = null;
     clearInterval(window._bubbleTimer); clearTimeout(window._bubbleFirstTimer); clearInterval(window._decayTimer);
     if (gs.hamster) {
       window._currentDifficulty = gs.hamster.difficulty || "normal";
@@ -348,14 +547,20 @@ function onRender(event) {
       ].join("|");
       if (window._lastRecordedGameOverKey !== goKey) {
         window._lastRecordedGameOverKey = goKey;
+        playSfx("gameover");
+        var isDailyGo = Boolean(gs.daily_mode || gs.hamster.daily_mode);
+        var dailyGoDate = gs.daily_date || gs.hamster.daily_date || "";
         var colRes = typeof recordCollectionGameOver === "function"
           ? recordCollectionGameOver(gs.hamster, gs.death_reason)
           : { newlyUnlockedTitles: [], newlyUnlockedEndings: [] };
+        var lbPayload = Object.assign({}, gs.hamster, {
+          daily_mode: isDailyGo,
+          daily_date: dailyGoDate,
+          mode: isDailyGo ? "daily" : "normal",
+        });
         var lbRes = typeof recordLeaderboardEntry === "function"
-          ? recordLeaderboardEntry(gs.hamster)
+          ? recordLeaderboardEntry(lbPayload)
           : { rank: -1 };
-        var isDailyGo = Boolean(gs.daily_mode || gs.hamster.daily_mode);
-        var dailyGoDate = gs.daily_date || gs.hamster.daily_date || "";
         var dailyRes = (isDailyGo && typeof recordDailyChallengeResult === "function")
           ? recordDailyChallengeResult(gs.hamster, dailyGoDate)
           : { record: null, isNewBest: false };
@@ -383,6 +588,8 @@ function onRender(event) {
       const mood = gs.mood;
       const moodEmoji = {happy:"😊",normal:"😐",sad:"😢",dead:"💀"}[mood] || "😐";
       const emoji = ANIMAL_EMOJIS[animal] || "🐹";
+      const prevStats = window._lastRenderedStats;
+      const wasDanger = existing.classList.contains("danger-screen");
 
       /* 스탯바 */
       const bH = document.querySelector("#bar-hunger .status-bar-fill");
@@ -398,11 +605,26 @@ function onRender(event) {
       if (vP) vP.textContent = h.happiness + "/100";
       if (vC) vC.textContent = h.cleanliness + "/100";
 
+      /* 스탯 변화 플로팅 텍스트 (+15 / -10) */
+      var statDeltas = null;
+      if (prevStats) {
+        statDeltas = {
+          hunger: h.hunger - prevStats.hunger,
+          happiness: h.happiness - prevStats.happiness,
+          cleanliness: h.cleanliness - prevStats.cleanliness,
+        };
+        if (statDeltas.hunger || statDeltas.happiness || statDeltas.cleanliness) {
+          showStatDeltas(statDeltas);
+        }
+      }
+      window._lastRenderedStats = { hunger: h.hunger, happiness: h.happiness, cleanliness: h.cleanliness };
+
       /* 위험 클래스 */
       updateDangerClasses("bar-hunger", "val-hunger", h.hunger);
       updateDangerClasses("bar-happy", "val-happy", h.happiness);
       updateDangerClasses("bar-clean", "val-clean", h.cleanliness);
-      if (h.hunger <= 15 || h.happiness <= 15 || h.cleanliness <= 15) existing.classList.add("danger-screen");
+      const isDanger = (h.hunger <= 15 || h.happiness <= 15 || h.cleanliness <= 15);
+      if (isDanger) existing.classList.add("danger-screen");
       else existing.classList.remove("danger-screen");
 
       /* 케이지 헤더 */
@@ -420,16 +642,27 @@ function onRender(event) {
       const svgArea = existing.querySelector(".cage-svg-area");
       const newStage = getGrowthStage(h.age);
       const oldStage = window._lastGrowthStage;
+      let evolved = false;
       if (svgArea && (window._lastRenderedMood !== mood || window._lastRenderedAge !== h.age)) {
         svgArea.innerHTML = buildAnimalSVG(animal, mood, h.age);
         window._lastRenderedMood = mood;
         window._lastRenderedAge = h.age;
         /* 진화 애니메이션 트리거 */
         if (oldStage && oldStage !== newStage && GROWTH_ORDER.indexOf(newStage) > GROWTH_ORDER.indexOf(oldStage)) {
+          evolved = true;
           playEvolutionAnimation(oldStage, newStage, animal);
         }
       }
       window._lastGrowthStage = newStage;
+
+      /* 상태 변화 효과음 */
+      if (evolved) {
+        playSfx("positive");
+      } else if (!wasDanger && isDanger) {
+        playSfx("danger");
+      } else if (statDeltas && (statDeltas.hunger >= 10 || statDeltas.happiness >= 10 || statDeltas.cleanliness >= 10)) {
+        playSfx("positive");
+      }
 
       /* 로그 */
       const logSection = existing.querySelectorAll(".section-body");
@@ -441,6 +674,7 @@ function onRender(event) {
       window._lastRenderedMood = gs.mood;
       window._lastRenderedAge = h.age;
       window._lastGrowthStage = getGrowthStage(h.age);
+      window._lastRenderedStats = { hunger: h.hunger, happiness: h.happiness, cleanliness: h.cleanliness };
       /* 부드러운 등장 */
       const newScreen = document.getElementById("game-screen");
       if (newScreen) { newScreen.style.animation = "fadeInUp 0.4s ease"; }
