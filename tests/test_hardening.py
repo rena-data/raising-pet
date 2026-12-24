@@ -739,7 +739,7 @@ def test_daily_prng_bit_exact_python_js_parity_restore_and_cache_bump():
     """Python과 JS의 일일 PRNG 비트 단위 일치, JS 세이브 복원 RNG 연속성, 난이도 고정, SW 캐시 버전을 검증."""
     # 1) PWA SW 캐시 버전 갱신 확인 (이전 버전 무효화)
     sw_code = (DOCS_DIR / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "raising-pet-v4"' in sw_code
+    assert 'CACHE_NAME = "raising-pet-v5"' in sw_code
 
     # 2) Python vs JS Mulberry32 / FNV-1a 비트 단위 일치 검증
     dates = ["2026-12-22", "2026-01-01", "2030-07-04"]
@@ -1004,7 +1004,7 @@ def test_daily_seeded_challenge_prng_engine_ui_and_xss():
 
 def test_pwa_cache_v3_and_floating_delta_hall_tabs_css_and_sync():
     sw_code = (DOCS_DIR / "sw.js").read_text(encoding="utf-8")
-    assert 'CACHE_NAME = "raising-pet-v4"' in sw_code
+    assert 'CACHE_NAME = "raising-pet-v5"' in sw_code
 
     styles_css = (UI_FRONTEND_DIR / "styles.css").read_text(encoding="utf-8")
     assert "@keyframes statDeltaFloat" in styles_css
