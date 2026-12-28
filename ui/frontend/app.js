@@ -266,6 +266,64 @@ function closeCollectionModal() {
 }
 
 /* ══════════════════════════════════════════════════════
+   REPLAY VERIFICATION MODAL (리플레이 코드 복사 & 검증)
+   ══════════════════════════════════════════════════════ */
+function copyReplayCode(code) {
+  var text = typeof code === "string" ? code.trim() : "";
+  if (!text) {
+    showToast("⚠️ 복사할 리플레이 코드가 없어요");
+    return false;
+  }
+  if (typeof _copyTextSafe === "function") {
+    _copyTextSafe(text, "🔐 리플레이 코드를 복사했어요! 친구에게 공유해보세요");
+    return true;
+  }
+  showToast("🔐 코드: " + text);
+  return true;
+}
+
+function showReplayVerifyModal(prefillCode) {
+  var existing = document.getElementById("replayVerifyModal");
+  if (existing) existing.remove();
+  if (typeof renderReplayVerifyModal !== "function") return;
+  var container = document.createElement("div");
+  container.id = "replayVerifyModalWrap";
+  container.innerHTML = renderReplayVerifyModal(prefillCode || "");
+  document.body.appendChild(container.firstElementChild);
+  var inp = document.getElementById("replayCodeInput");
+  if (inp) inp.focus();
+  if (prefillCode) {
+    runReplayVerification();
+  }
+}
+
+function closeReplayVerifyModal() {
+  var modal = document.getElementById("replayVerifyModal");
+  if (modal) modal.remove();
+}
+
+function runReplayVerification() {
+  var inp = document.getElementById("replayCodeInput");
+  var out = document.getElementById("replayVerifyResult");
+  var code = inp ? inp.value.trim() : "";
+  var res;
+  if (typeof window !== "undefined" && window.RaisingPetEngine && typeof window.RaisingPetEngine.verifyDailyReplay === "function") {
+    res = window.RaisingPetEngine.verifyDailyReplay(code);
+  } else {
+    res = { valid: false, error: "정적 웹 엔진이 로드되지 않았습니다." };
+  }
+  if (out && typeof renderReplayVerificationResult === "function") {
+    out.innerHTML = renderReplayVerificationResult(res);
+  }
+  if (res && res.valid) {
+    playSfx("positive");
+  } else {
+    playSfx("danger");
+  }
+  return res;
+}
+
+/* ══════════════════════════════════════════════════════
    CONTACT MODAL
    ══════════════════════════════════════════════════════ */
 function showContactModal(presetType) {
@@ -423,9 +481,14 @@ function onStartGame() {
 document.addEventListener("keydown", function(e) {
   if (e.key === "Escape") {
     closeCollectionModal();
+    closeReplayVerifyModal();
     closeSaveModal();
     closeContactModal();
     closePrivacyModal();
+    return;
+  }
+  if (e.key === "Enter" && document.getElementById("replayCodeInput") && document.activeElement === document.getElementById("replayCodeInput")) {
+    runReplayVerification();
     return;
   }
   if (e.key === "Enter" && document.getElementById("nameInput")) onStartGame();
@@ -551,8 +614,8 @@ function onRender(event) {
         var isDailyGo = Boolean(gs.daily_mode || gs.hamster.daily_mode);
         var dailyGoDate = gs.daily_date || gs.hamster.daily_date || "";
         var colRes = typeof recordCollectionGameOver === "function"
-          ? recordCollectionGameOver(gs.hamster, gs.death_reason)
-          : { newlyUnlockedTitles: [], newlyUnlockedEndings: [] };
+          ? recordCollectionGameOver(gs.hamster, gs.death_reason, gs.evolution)
+          : { newlyUnlockedTitles: [], newlyUnlockedEndings: [], newlyUnlockedEvolutions: [] };
         var lbPayload = Object.assign({}, gs.hamster, {
           daily_mode: isDailyGo,
           daily_date: dailyGoDate,
@@ -565,7 +628,9 @@ function onRender(event) {
           ? recordDailyChallengeResult(gs.hamster, dailyGoDate)
           : { record: null, isNewBest: false };
         if (!gs.toast) {
-          if (dailyRes.isNewBest && dailyRes.record) {
+          if (colRes.newlyUnlockedEvolutions && colRes.newlyUnlockedEvolutions.length > 0 && colRes.evolution) {
+            showToast("🧬 새 진화 도감 해금! " + colRes.evolution.badge + " " + colRes.evolution.form_name);
+          } else if (dailyRes.isNewBest && dailyRes.record) {
             showToast("🗓️ 오늘의 챌린지 신기록! " + dailyRes.record.best_age + "턴");
           } else if (lbRes.rank > 0 && lbRes.rank <= 5) {
             showToast("🏆 명예의 전당 " + lbRes.rank + "위에 등록되었어요!");
@@ -635,7 +700,11 @@ function onRender(event) {
       const dailyBadge = isDailyPlay
         ? ' <span class="daily-badge" title="오늘의 챌린지 ' + escHtml(dailyPlayDate) + '">🗓️ DAILY</span>'
         : "";
-      if (cName) cName.innerHTML = emoji + " " + escHtml(h.name) + dailyBadge;
+      const evoPlay = gs.evolution || (typeof determineEvolutionFromPet === "function" ? determineEvolutionFromPet(h, gs.logs) : null);
+      const evoBadge = (evoPlay && evoPlay.unlocked)
+        ? ' <span class="evo-badge' + (evoPlay.rarity === "hidden" ? " golden" : "") + '" title="' + escHtml(evoPlay.form_name || evoPlay.name) + '">' + escHtml(evoPlay.badge) + " " + escHtml(evoPlay.name) + "</span>"
+        : "";
+      if (cName) cName.innerHTML = emoji + " " + escHtml(h.name) + dailyBadge + evoBadge;
       if (cMeta) cMeta.innerHTML = getGrowthThresholds()[getGrowthStage(h.age)].emoji + " " + getGrowthThresholds()[getGrowthStage(h.age)].label + " &nbsp;|&nbsp; " + h.age + "턴 &nbsp;|&nbsp; " + moodEmoji;
 
       /* SVG (기분/성장 변화 시만 교체) + 진화 감지 */

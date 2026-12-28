@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "replay": {
+    "prefix": "RP",
+    "max_actions": 200,
+    "golden_score_bonus": 500,
+    "action_codes": {
+      "feed": "F",
+      "play": "P",
+      "clean": "C"
+    },
+    "animal_codes": {
+      "hamster": "H",
+      "rabbit": "R",
+      "cat": "C",
+      "dog": "D",
+      "human": "U"
+    },
+    "difficulty_codes": {
+      "easy": "E",
+      "normal": "N",
+      "hard": "H"
+    }
+  },
+  "evolution": {
+    "min_actions": 6,
+    "dominant_threshold": 0.45,
+    "golden_rule": {
+      "min_age": 30,
+      "min_each_action": 5,
+      "max_ratio_spread": 0.15,
+      "min_peak_stat_sum": 225
+    },
+    "branches": [
+      {
+        "id": "vitality",
+        "name": "체력형",
+        "badge": "🍖",
+        "form_suffix": "먹보 대장",
+        "title": "🍖 미식 수호자",
+        "description": "밥 주기 비율 45% 이상으로 튼튼하게 성장한 형태",
+        "accent": "#B83E1F",
+        "rarity": "common"
+      },
+      {
+        "id": "joy",
+        "name": "행복형",
+        "badge": "🎾",
+        "form_suffix": "흥부자",
+        "title": "🎾 유쾌한 단짝",
+        "description": "놀아주기 비율 45% 이상으로 활기차게 성장한 형태",
+        "accent": "#D98218",
+        "rarity": "common"
+      },
+      {
+        "id": "hygiene",
+        "name": "청결형",
+        "badge": "🛁",
+        "form_suffix": "뽀송 귀족",
+        "title": "🛁 결벽 귀족 집사",
+        "description": "목욕하기 비율 45% 이상으로 반짝이게 성장한 형태",
+        "accent": "#2C7A4B",
+        "rarity": "common"
+      },
+      {
+        "id": "balanced",
+        "name": "밸런스형",
+        "badge": "⚖️",
+        "form_suffix": "조화 달인",
+        "title": "⚖️ 조화의 현자",
+        "description": "밥·놀이·목욕을 고르게 돌본 정석 성장 형태",
+        "accent": "#2F5D8A",
+        "rarity": "common"
+      }
+    ],
+    "rare_variants": [
+      {
+        "id": "golden",
+        "name": "황금 변종",
+        "badge": "✨",
+        "form_suffix": "황금 전설",
+        "title": "✨ 황금빛 기적의 집사",
+        "description": "30턴 이상·각 행동 5회 이상·비율 편차 15% 이하·최고 평균 스탯 75 이상 달성 시 해금되는 히든 변종",
+        "accent": "#D4A017",
+        "rarity": "hidden"
+      }
+    ]
+  },
+  "codex": {
+    "animals": [
+      { "id": "hamster", "name": "햄스터", "emoji": "🐹" },
+      { "id": "rabbit", "name": "토끼", "emoji": "🐰" },
+      { "id": "cat", "name": "고양이", "emoji": "🐱" },
+      { "id": "dog", "name": "강아지", "emoji": "🐶" },
+      { "id": "human", "name": "아이", "emoji": "👦" }
+    ],
+    "title_rewards": [
+      { "id": "vitality", "title": "🍖 미식 수호자", "condition": "체력형 진화 달성", "rarity": "common" },
+      { "id": "joy", "title": "🎾 유쾌한 단짝", "condition": "행복형 진화 달성", "rarity": "common" },
+      { "id": "hygiene", "title": "🛁 결벽 귀족 집사", "condition": "청결형 진화 달성", "rarity": "common" },
+      { "id": "balanced", "title": "⚖️ 조화의 현자", "condition": "밸런스형 진화 달성", "rarity": "common" },
+      { "id": "golden", "title": "✨ 황금빛 기적의 집사", "condition": "히든 황금 변종 달성", "rarity": "hidden" }
+    ]
+  }
+}

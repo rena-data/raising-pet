@@ -305,15 +305,37 @@ function migrateSaveData(data) {
     Number.isFinite(Number(rawRngState))
   ) ? (Number(rawRngState) >>> 0) : null;
   if (dailyMode) difficulty = "normal";
+  var actionHistory = typeof raw.action_history === "string"
+    ? raw.action_history.toUpperCase().replace(/[^FPC]/g, "")
+    : "";
+  var actionCounts = (raw.action_counts && typeof raw.action_counts === "object")
+    ? {
+        feed: Math.max(0, Math.floor(Number(raw.action_counts.feed) || 0)),
+        play: Math.max(0, Math.floor(Number(raw.action_counts.play) || 0)),
+        clean: Math.max(0, Math.floor(Number(raw.action_counts.clean) || 0)),
+      }
+    : {
+        feed: (actionHistory.match(/F/g) || []).length,
+        play: (actionHistory.match(/P/g) || []).length,
+        clean: (actionHistory.match(/C/g) || []).length,
+      };
+  var hunger = _clampStat(raw.hunger, 50);
+  var happiness = _clampStat(raw.happiness, 50);
+  var cleanliness = _clampStat(raw.cleanliness, 50);
+  var currentSum = hunger + happiness + cleanliness;
+  var peakNum = Number(raw.peak_stat_sum);
+  var peakStatSum = Number.isFinite(peakNum)
+    ? Math.max(currentSum, Math.min(300, Math.floor(peakNum)))
+    : Math.max(150, currentSum);
 
   return {
     hamster: {
       name: name,
       animal_type: animalType,
       difficulty: difficulty,
-      hunger: _clampStat(raw.hunger, 50),
-      happiness: _clampStat(raw.happiness, 50),
-      cleanliness: _clampStat(raw.cleanliness, 50),
+      hunger: hunger,
+      happiness: happiness,
+      cleanliness: cleanliness,
       age: age,
       is_alive: raw.is_alive !== false,
       last_action: lastAction,
@@ -321,6 +343,9 @@ function migrateSaveData(data) {
       daily_mode: dailyMode,
       daily_date: dailyDate,
       daily_rng_state: dailyRngState,
+      action_history: actionHistory,
+      action_counts: actionCounts,
+      peak_stat_sum: peakStatSum,
     },
     logs: Array.isArray(data.logs) ? data.logs.map(String) : [],
     inventory: (data.inventory && typeof data.inventory === "object" && !Array.isArray(data.inventory))
@@ -352,6 +377,192 @@ function deleteLocalSave(key) {
 }
 
 /* ══════════════════════════════════════════════════════
+   SINGLE SOURCE OF TRUTH SPEC (mirrors shared/game_spec.json)
+   ══════════════════════════════════════════════════════ */
+var GAME_SPEC = {
+  version: 1,
+  replay: {
+    prefix: "RP",
+    max_actions: 200,
+    golden_score_bonus: 500,
+    action_codes: { feed: "F", play: "P", clean: "C" },
+    animal_codes: { hamster: "H", rabbit: "R", cat: "C", dog: "D", human: "U" },
+    difficulty_codes: { easy: "E", normal: "N", hard: "H" },
+  },
+  evolution: {
+    min_actions: 6,
+    dominant_threshold: 0.45,
+    golden_rule: {
+      min_age: 30,
+      min_each_action: 5,
+      max_ratio_spread: 0.15,
+      min_peak_stat_sum: 225,
+    },
+    branches: [
+      {
+        id: "vitality",
+        name: "체력형",
+        badge: "🍖",
+        form_suffix: "먹보 대장",
+        title: "🍖 미식 수호자",
+        description: "밥 주기 비율 45% 이상으로 튼튼하게 성장한 형태",
+        accent: "#B83E1F",
+        rarity: "common",
+      },
+      {
+        id: "joy",
+        name: "행복형",
+        badge: "🎾",
+        form_suffix: "흥부자",
+        title: "🎾 유쾌한 단짝",
+        description: "놀아주기 비율 45% 이상으로 활기차게 성장한 형태",
+        accent: "#D98218",
+        rarity: "common",
+      },
+      {
+        id: "hygiene",
+        name: "청결형",
+        badge: "🛁",
+        form_suffix: "뽀송 귀족",
+        title: "🛁 결벽 귀족 집사",
+        description: "목욕하기 비율 45% 이상으로 반짝이게 성장한 형태",
+        accent: "#2C7A4B",
+        rarity: "common",
+      },
+      {
+        id: "balanced",
+        name: "밸런스형",
+        badge: "⚖️",
+        form_suffix: "조화 달인",
+        title: "⚖️ 조화의 현자",
+        description: "밥·놀이·목욕을 고르게 돌본 정석 성장 형태",
+        accent: "#2F5D8A",
+        rarity: "common",
+      },
+    ],
+    rare_variants: [
+      {
+        id: "golden",
+        name: "황금 변종",
+        badge: "✨",
+        form_suffix: "황금 전설",
+        title: "✨ 황금빛 기적의 집사",
+        description: "30턴 이상·각 행동 5회 이상·비율 편차 15% 이하·최고 평균 스탯 75 이상 달성 시 해금되는 히든 변종",
+        accent: "#D4A017",
+        rarity: "hidden",
+      },
+    ],
+  },
+  codex: {
+    animals: [
+      { id: "hamster", name: "햄스터", emoji: "🐹" },
+      { id: "rabbit", name: "토끼", emoji: "🐰" },
+      { id: "cat", name: "고양이", emoji: "🐱" },
+      { id: "dog", name: "강아지", emoji: "🐶" },
+      { id: "human", name: "아이", emoji: "👦" },
+    ],
+    title_rewards: [
+      { id: "vitality", title: "🍖 미식 수호자", condition: "체력형 진화 달성", rarity: "common" },
+      { id: "joy", title: "🎾 유쾌한 단짝", condition: "행복형 진화 달성", rarity: "common" },
+      { id: "hygiene", title: "🛁 결벽 귀족 집사", condition: "청결형 진화 달성", rarity: "common" },
+      { id: "balanced", title: "⚖️ 조화의 현자", condition: "밸런스형 진화 달성", rarity: "common" },
+      { id: "golden", title: "✨ 황금빛 기적의 집사", condition: "히든 황금 변종 달성", rarity: "hidden" },
+    ],
+  },
+};
+if (typeof window !== "undefined") {
+  window.GAME_SPEC = GAME_SPEC;
+}
+
+function getAllEvolutionDefs() {
+  return GAME_SPEC.evolution.branches.concat(GAME_SPEC.evolution.rare_variants);
+}
+
+function determineEvolutionFromPet(hamster, logs) {
+  if (!hamster || typeof hamster !== "object") return null;
+  var counts = hamster.action_counts;
+  if (!counts || typeof counts !== "object") {
+    var feed = 0, play = 0, clean = 0;
+    (logs || []).forEach(function(l) {
+      var s = String(l || "");
+      if (s.indexOf("밥을 줬") >= 0) feed++;
+      else if (s.indexOf("놀아줬") >= 0) play++;
+      else if (s.indexOf("씻겨줬") >= 0) clean++;
+    });
+    counts = { feed: feed, play: play, clean: clean };
+  }
+  var peak = Number(hamster.peak_stat_sum);
+  if (!Number.isFinite(peak)) {
+    peak = Math.max(150, (Number(hamster.hunger) || 0) + (Number(hamster.happiness) || 0) + (Number(hamster.cleanliness) || 0));
+  }
+  if (typeof window !== "undefined" && window.RaisingPetEngine && typeof window.RaisingPetEngine.determineEvolution === "function") {
+    return window.RaisingPetEngine.determineEvolution(
+      hamster.animal_type || "hamster",
+      counts,
+      hamster.age || 0,
+      hamster.difficulty || "normal",
+      peak
+    );
+  }
+  var evoCfg = GAME_SPEC.evolution;
+  var animalsMap = {};
+  GAME_SPEC.codex.animals.forEach(function(a) { animalsMap[a.id] = a; });
+  var safeAnimal = Object.prototype.hasOwnProperty.call(animalsMap, hamster.animal_type) ? hamster.animal_type : "hamster";
+  var animalMeta = animalsMap[safeAnimal];
+  var f = Math.max(0, Math.floor(Number(counts.feed) || 0));
+  var p = Math.max(0, Math.floor(Number(counts.play) || 0));
+  var c = Math.max(0, Math.floor(Number(counts.clean) || 0));
+  var total = f + p + c;
+  var age = Math.max(0, Math.floor(Number(hamster.age) || 0));
+  var rF = total > 0 ? f / total : 0;
+  var rP = total > 0 ? p / total : 0;
+  var rC = total > 0 ? c / total : 0;
+  var branchMap = {};
+  evoCfg.branches.forEach(function(b) { branchMap[b.id] = b; });
+  var rareMap = {};
+  evoCfg.rare_variants.forEach(function(r) { rareMap[r.id] = r; });
+  var gr = evoCfg.golden_rule;
+  var spread = Math.max(rF, rP, rC) - Math.min(rF, rP, rC);
+  var isGolden = age >= gr.min_age && Math.min(f, p, c) >= gr.min_each_action && total > 0 && spread <= gr.max_ratio_spread + 1e-9 && peak >= gr.min_peak_stat_sum;
+  var chosen;
+  var unlocked;
+  if (isGolden) {
+    chosen = rareMap.golden;
+    unlocked = true;
+  } else if (total < evoCfg.min_actions) {
+    chosen = branchMap.balanced;
+    unlocked = false;
+  } else if (rF >= evoCfg.dominant_threshold && f >= p && f >= c) {
+    chosen = branchMap.vitality;
+    unlocked = true;
+  } else if (rP >= evoCfg.dominant_threshold && p > f && p >= c) {
+    chosen = branchMap.joy;
+    unlocked = true;
+  } else if (rC >= evoCfg.dominant_threshold && c > f && c > p) {
+    chosen = branchMap.hygiene;
+    unlocked = true;
+  } else {
+    chosen = branchMap.balanced;
+    unlocked = true;
+  }
+  return {
+    id: safeAnimal + ":" + chosen.id,
+    animal: safeAnimal,
+    branch: chosen.id,
+    name: chosen.name,
+    badge: chosen.badge,
+    form_name: chosen.name + " " + animalMeta.name + " · " + chosen.form_suffix,
+    title: chosen.title,
+    description: chosen.description,
+    accent: chosen.accent,
+    rarity: chosen.rarity,
+    unlocked: unlocked,
+    difficulty: hamster.difficulty || "normal",
+    ratios: { feed: Math.round(rF * 100), play: Math.round(rP * 100), clean: Math.round(rC * 100) },
+  };
+}
+
+/* ══════════════════════════════════════════════════════
    COLLECTION / ENCYCLOPEDIA (도감) STORAGE
    ══════════════════════════════════════════════════════ */
 var COLLECTION_KEY = "raising_pet_collection_v1";
@@ -364,7 +575,7 @@ var ENDING_REASONS = [
 ];
 
 function _defaultCollection() {
-  return { version: 1, titles: [], endings: [], best_age: 0, total_runs: 0 };
+  return { version: 2, titles: [], endings: [], evolutions: [], evolution_titles: [], best_age: 0, total_runs: 0 };
 }
 
 function _uniqueStrings(arr) {
@@ -390,9 +601,11 @@ function loadCollection() {
     var bestAge = Number(parsed.best_age);
     var totalRuns = Number(parsed.total_runs);
     return {
-      version: 1,
+      version: 2,
       titles: _uniqueStrings(parsed.titles),
       endings: _uniqueStrings(parsed.endings),
+      evolutions: _uniqueStrings(parsed.evolutions),
+      evolution_titles: _uniqueStrings(parsed.evolution_titles),
       best_age: Number.isFinite(bestAge) ? Math.max(0, Math.floor(bestAge)) : 0,
       total_runs: Number.isFinite(totalRuns) ? Math.max(0, Math.floor(totalRuns)) : 0,
     };
@@ -404,9 +617,11 @@ function loadCollection() {
 function saveCollection(col) {
   try {
     var normalized = {
-      version: 1,
+      version: 2,
       titles: _uniqueStrings(col && col.titles),
       endings: _uniqueStrings(col && col.endings),
+      evolutions: _uniqueStrings(col && col.evolutions),
+      evolution_titles: _uniqueStrings(col && col.evolution_titles),
       best_age: Math.max(0, Math.floor(Number(col && col.best_age) || 0)),
       total_runs: Math.max(0, Math.floor(Number(col && col.total_runs) || 0)),
     };
@@ -430,19 +645,22 @@ function extractEndingReasons(deathReason) {
   return found.length ? found : ["수명"];
 }
 
-function recordCollectionGameOver(hamster, deathReason) {
+function recordCollectionGameOver(hamster, deathReason, evolutionInput) {
   var col = loadCollection();
   if (!hamster || typeof hamster !== "object") {
-    return { collection: col, newlyUnlockedTitles: [], newlyUnlockedEndings: [] };
+    return { collection: col, newlyUnlockedTitles: [], newlyUnlockedEndings: [], newlyUnlockedEvolutions: [], newlyUnlockedEvoTitles: [] };
   }
   var animalType = Object.prototype.hasOwnProperty.call(ANIMAL_NAMES, hamster.animal_type)
     ? hamster.animal_type : "hamster";
   var age = Math.max(0, Math.floor(Number(hamster.age) || 0));
   var title = getTitle(age);
   var reasons = extractEndingReasons(deathReason);
+  var evo = evolutionInput || determineEvolutionFromPet(hamster);
 
   var newlyUnlockedTitles = [];
   var newlyUnlockedEndings = [];
+  var newlyUnlockedEvolutions = [];
+  var newlyUnlockedEvoTitles = [];
 
   if (col.titles.indexOf(title) < 0) {
     col.titles.push(title);
@@ -455,6 +673,16 @@ function recordCollectionGameOver(hamster, deathReason) {
       newlyUnlockedEndings.push(endingKey);
     }
   });
+  if (evo && evo.unlocked && evo.id) {
+    if (col.evolutions.indexOf(evo.id) < 0) {
+      col.evolutions.push(evo.id);
+      newlyUnlockedEvolutions.push(evo.id);
+    }
+    if (evo.title && col.evolution_titles.indexOf(evo.title) < 0) {
+      col.evolution_titles.push(evo.title);
+      newlyUnlockedEvoTitles.push(evo.title);
+    }
+  }
 
   if (age > col.best_age) col.best_age = age;
   col.total_runs += 1;
@@ -464,6 +692,9 @@ function recordCollectionGameOver(hamster, deathReason) {
     collection: col,
     newlyUnlockedTitles: newlyUnlockedTitles,
     newlyUnlockedEndings: newlyUnlockedEndings,
+    newlyUnlockedEvolutions: newlyUnlockedEvolutions,
+    newlyUnlockedEvoTitles: newlyUnlockedEvoTitles,
+    evolution: evo,
   };
 }
 
@@ -479,6 +710,45 @@ function getCollectionSummary() {
     };
   });
   var unlockedTitleCount = titleItems.filter(function(t) { return t.unlocked; }).length;
+
+  var evoDefs = getAllEvolutionDefs();
+  var evolutionsByAnimal = GAME_SPEC.codex.animals.map(function(animalMeta) {
+    var forms = evoDefs.map(function(def) {
+      var id = animalMeta.id + ":" + def.id;
+      return {
+        id: id,
+        branch: def.id,
+        name: def.name,
+        badge: def.badge,
+        formName: def.name + " " + animalMeta.name + " · " + def.form_suffix,
+        rarity: def.rarity,
+        accent: def.accent,
+        unlocked: col.evolutions.indexOf(id) >= 0,
+      };
+    });
+    var unlockedCount = forms.filter(function(f) { return f.unlocked; }).length;
+    return {
+      animal: animalMeta.id,
+      emoji: animalMeta.emoji,
+      name: animalMeta.name,
+      forms: forms,
+      unlockedCount: unlockedCount,
+      totalCount: forms.length,
+    };
+  });
+  var totalEvolutionCount = GAME_SPEC.codex.animals.length * evoDefs.length;
+  var unlockedEvolutionCount = evolutionsByAnimal.reduce(function(acc, g) { return acc + g.unlockedCount; }, 0);
+
+  var evolutionTitles = GAME_SPEC.codex.title_rewards.map(function(tr) {
+    return {
+      id: tr.id,
+      title: tr.title,
+      condition: tr.condition,
+      rarity: tr.rarity,
+      unlocked: col.evolution_titles.indexOf(tr.title) >= 0,
+    };
+  });
+  var unlockedEvoTitleCount = evolutionTitles.filter(function(t) { return t.unlocked; }).length;
 
   var endingsByAnimal = ANIMAL_ORDER.map(function(animalKey) {
     var reasons = ENDING_REASONS.map(function(r) {
@@ -507,16 +777,31 @@ function getCollectionSummary() {
     return acc + item.unlockedCount;
   }, 0);
 
+  var grandTotal = totalTitleCountSafe(titleItems.length) + totalEvolutionCount + evolutionTitles.length + totalEndingCount;
+  var grandUnlocked = unlockedTitleCount + unlockedEvolutionCount + unlockedEvoTitleCount + unlockedEndingCount;
+  var completionPercent = grandTotal > 0 ? Math.round((grandUnlocked / grandTotal) * 100) : 0;
+
   return {
     titles: titleItems,
     endingsByAnimal: endingsByAnimal,
+    evolutionsByAnimal: evolutionsByAnimal,
+    evolutionTitles: evolutionTitles,
     unlockedTitleCount: unlockedTitleCount,
     totalTitleCount: titleItems.length,
     unlockedEndingCount: unlockedEndingCount,
     totalEndingCount: totalEndingCount,
+    unlockedEvolutionCount: unlockedEvolutionCount,
+    totalEvolutionCount: totalEvolutionCount,
+    unlockedEvoTitleCount: unlockedEvoTitleCount,
+    totalEvoTitleCount: evolutionTitles.length,
+    completionPercent: completionPercent,
     bestAge: col.best_age,
     totalRuns: col.total_runs,
   };
+}
+
+function totalTitleCountSafe(n) {
+  return Number.isFinite(Number(n)) ? Number(n) : 0;
 }
 
 /* ══════════════════════════════════════════════════════
