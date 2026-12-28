@@ -185,6 +185,9 @@ class Hamster:
         self.state = HamsterState.ALIVE
         self.last_action: str = ""       # 피로도 추적
         self.consecutive_count: int = 0  # 연속 같은 액션 횟수
+        self.action_history: str = ""    # F/P/C 행동 시퀀스 (리플레이 검증용)
+        self.action_counts: dict[str, int] = {"feed": 0, "play": 0, "clean": 0}
+        self.peak_stat_sum: int = self.hunger + self.happiness + self.cleanliness
         self._rng = (
             create_daily_rng(clean_daily, initial_state=daily_rng_state)
             if self.daily_mode
@@ -240,6 +243,16 @@ class Hamster:
 
     # ── 액션 ──────────────────────────────────────────────
 
+    def _record_action_stat(self, action: str, code: str) -> None:
+        self.action_counts[action] = self.action_counts.get(action, 0) + 1
+        self.action_history += code
+        self._update_peak_stat_sum()
+
+    def _update_peak_stat_sum(self) -> None:
+        total = self.hunger + self.happiness + self.cleanliness
+        if total > self.peak_stat_sum:
+            self.peak_stat_sum = total
+
     def feed(self) -> str:
         """밥 주기: hunger +ACTION_BOOST (피로도 적용)"""
         if not self.is_alive:
@@ -247,6 +260,7 @@ class Hamster:
         mult = self._get_fatigue_multiplier("feed")
         boost = round(ACTION_BOOST * mult)
         self.hunger = min(STAT_MAX, self.hunger + boost)
+        self._record_action_stat("feed", "F")
         if mult < 1.0:
             return f"{self.name}에게 밥을 줬어요! 배고픔 +{boost} (또 밥이야... 🙄)"
         return f"{self.name}에게 밥을 줬어요! 배고픔 +{boost}"
@@ -258,6 +272,7 @@ class Hamster:
         mult = self._get_fatigue_multiplier("play")
         boost = round(ACTION_BOOST * mult)
         self.happiness = min(STAT_MAX, self.happiness + boost)
+        self._record_action_stat("play", "P")
         if mult < 1.0:
             return f"{self.name}와(과) 놀아줬어요! 행복 +{boost} (같은 놀이는 지루해... 😒)"
         return f"{self.name}와(과) 놀아줬어요! 행복 +{boost}"
@@ -269,6 +284,7 @@ class Hamster:
         mult = self._get_fatigue_multiplier("clean")
         boost = round(ACTION_BOOST * mult)
         self.cleanliness = min(STAT_MAX, self.cleanliness + boost)
+        self._record_action_stat("clean", "C")
         if mult < 1.0:
             return f"{self.name}을(를) 깨끗이 씻겨줬어요! 청결 +{boost} (또 씻어?! 😤)"
         return f"{self.name}을(를) 깨끗이 씻겨줬어요! 청결 +{boost}"
@@ -361,6 +377,7 @@ class Hamster:
         self.hunger = max(STAT_MIN, min(STAT_MAX, self.hunger + event["hunger"]))
         self.happiness = max(STAT_MIN, min(STAT_MAX, self.happiness + event["happiness"]))
         self.cleanliness = max(STAT_MIN, min(STAT_MAX, self.cleanliness + event["cleanliness"]))
+        self._update_peak_stat_sum()
 
         changes = []
         for stat_name, key in [("배고픔", "hunger"), ("행복", "happiness"), ("청결", "cleanliness")]:
@@ -412,6 +429,18 @@ class Hamster:
                 return title
         return TITLES[-1][1]
 
+    def get_evolution(self) -> dict:
+        """양육 스타일 비율 및 최고 스탯 기반 분기 진화/히든 변종 판정"""
+        from game.spec import determine_evolution
+
+        return determine_evolution(
+            self.animal_type,
+            self.action_counts,
+            self.age,
+            difficulty=self.difficulty,
+            peak_stat_sum=self.peak_stat_sum,
+        )
+
     # ── 직렬화 ────────────────────────────────────────────
 
     def to_dict(self) -> dict:
@@ -429,6 +458,9 @@ class Hamster:
             "daily_mode": self.daily_mode,
             "daily_date": self.daily_date,
             "daily_rng_state": self.daily_rng_state,
+            "action_history": self.action_history,
+            "action_counts": dict(self.action_counts),
+            "peak_stat_sum": self.peak_stat_sum,
         }
 
     @classmethod
@@ -461,4 +493,29 @@ class Hamster:
         last_action = data.get("last_action", "")
         hamster.last_action = last_action if last_action in ("", "feed", "play", "clean") else ""
         hamster.consecutive_count = max(0, int(data.get("consecutive_count", 0)))
+        raw_history = data.get("action_history", "")
+        if isinstance(raw_history, str):
+            hamster.action_history = "".join(ch for ch in raw_history.upper() if ch in ("F", "P", "C"))
+        raw_counts = data.get("action_counts")
+        if isinstance(raw_counts, dict):
+            hamster.action_counts = {
+                "feed": max(0, int(raw_counts.get("feed", 0) or 0)),
+                "play": max(0, int(raw_counts.get("play", 0) or 0)),
+                "clean": max(0, int(raw_counts.get("clean", 0) or 0)),
+            }
+        elif hamster.action_history:
+            hamster.action_counts = {
+                "feed": hamster.action_history.count("F"),
+                "play": hamster.action_history.count("P"),
+                "clean": hamster.action_history.count("C"),
+            }
+        current_sum = hamster.hunger + hamster.happiness + hamster.cleanliness
+        raw_peak = data.get("peak_stat_sum")
+        if raw_peak is not None and not isinstance(raw_peak, bool):
+            try:
+                hamster.peak_stat_sum = max(current_sum, min(STAT_MAX * 3, int(raw_peak)))
+            except (TypeError, ValueError):
+                hamster.peak_stat_sum = max(INITIAL_STAT * 3, current_sum)
+        else:
+            hamster.peak_stat_sum = max(INITIAL_STAT * 3, current_sum)
         return hamster

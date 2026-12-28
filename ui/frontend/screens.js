@@ -127,6 +127,7 @@ function renderStartScreen() {
     + '</div>'
     + '<div class="start-sub-actions">'
     +   '<button class="sa-collection" onclick="showCollectionModal()">📖 도감 · 🏆 명예의 전당</button>'
+    +   '<button class="sa-replay" onclick="showReplayVerifyModal()">🔍 리플레이 검증</button>'
     + '</div>'
     + renderLeaderboardSection({ compact: true })
     + '<div id="startWarning"></div>'
@@ -156,6 +157,10 @@ function renderGameScreen(s) {
   const dailyBadgeHtml = isDaily
     ? ` <span class="daily-badge" title="오늘의 챌린지 ${escHtml(dailyDate)}">🗓️ DAILY</span>`
     : "";
+  const evo = s.evolution || (typeof determineEvolutionFromPet === "function" ? determineEvolutionFromPet(h, s.logs) : null);
+  const evoBadgeHtml = (evo && evo.unlocked)
+    ? ` <span class="evo-badge${evo.rarity === "hidden" ? " golden" : ""}" title="${escHtml(evo.form_name || evo.name)}">${escHtml(evo.badge)} ${escHtml(evo.name)}</span>`
+    : "";
 
   return `
   <div class="${containerCls}" id="game-screen">
@@ -176,7 +181,7 @@ function renderGameScreen(s) {
     </div>
     <div class="cage-wrapper-outer">
       <div class="cage-wrapper">
-        <div class="cage-header"><span class="cage-name">${emoji} ${escHtml(h.name)}${dailyBadgeHtml}</span><span class="cage-meta">${getGrowthThresholds()[getGrowthStage(h.age)].emoji} ${getGrowthThresholds()[getGrowthStage(h.age)].label} &nbsp;|&nbsp; ${h.age}턴 &nbsp;|&nbsp; ${moodEmoji}</span></div>
+        <div class="cage-header"><span class="cage-name">${emoji} ${escHtml(h.name)}${dailyBadgeHtml}${evoBadgeHtml}</span><span class="cage-meta">${getGrowthThresholds()[getGrowthStage(h.age)].emoji} ${getGrowthThresholds()[getGrowthStage(h.age)].label} &nbsp;|&nbsp; ${h.age}턴 &nbsp;|&nbsp; ${moodEmoji}</span></div>
         <div class="cage-svg-area">${buildAnimalSVG(animal, mood, h.age)}</div>
       </div>
     </div>
@@ -259,18 +264,35 @@ function renderMemorialCard(h, deathReason, logs, dailyInfo) {
   const dailyBannerHtml = (isDaily && dailyDate)
     ? `<div class="memorial-daily-badge">🗓️ [오늘의 챌린지 ${escHtml(dailyDate)}]</div>`
     : "";
+  const evo = (dailyInfo && dailyInfo.evolution)
+    || (typeof determineEvolutionFromPet === "function" ? determineEvolutionFromPet(h, logs) : null);
+  const evoMemorialHtml = (evo && evo.unlocked)
+    ? `<div class="memorial-evo-badge${evo.rarity === "hidden" ? " golden" : ""}">${escHtml(evo.badge)} ${escHtml(evo.form_name)}</div>`
+    : "";
+  const replayCode = String((dailyInfo && dailyInfo.replayCode) || "").trim();
+  const replayPanelHtml = (isDaily && replayCode)
+    ? `<div class="replay-code-box" id="dailyReplayPanel">
+        <div class="replay-code-head">🔐 오늘의 챌린지 리플레이 코드 (치트 검증)</div>
+        <div class="replay-code-text" id="dailyReplayCodeText">${escHtml(replayCode)}</div>
+        <div class="replay-code-actions">
+          <button type="button" class="replay-btn-copy" data-replay-code="${escHtml(replayCode)}" onclick="copyReplayCode(this.dataset.replayCode)">📋 리플레이 코드 복사</button>
+          <button type="button" class="replay-btn-verify" data-replay-code="${escHtml(replayCode)}" onclick="showReplayVerifyModal(this.dataset.replayCode)">🔍 친구 기록 검증</button>
+        </div>
+      </div>`
+    : "";
 
   const safeAge = Number(h.age) || 0;
   const speciesText = `${animalName} · ${stageLabel}`;
   const causeText = `${deathReason}(으)로 떠남`;
   return `
-  <div class="memorial-card" id="memorialCard" data-age="${safeAge}" data-title="${escHtml(title)}" data-animal="${escHtml(animal)}" data-name="${escHtml(h.name)}" data-species="${escHtml(speciesText)}" data-cause="${escHtml(causeText)}" data-date="${escHtml(dateStr)}" data-daily-mode="${isDaily ? 'true' : 'false'}" data-daily-date="${escHtml(dailyDate)}">
+  <div class="memorial-card" id="memorialCard" data-age="${safeAge}" data-title="${escHtml(title)}" data-animal="${escHtml(animal)}" data-name="${escHtml(h.name)}" data-species="${escHtml(speciesText)}" data-cause="${escHtml(causeText)}" data-date="${escHtml(dateStr)}" data-daily-mode="${isDaily ? 'true' : 'false'}" data-daily-date="${escHtml(dailyDate)}" data-replay-code="${escHtml(replayCode)}">
     <div class="memorial-stars">${generateStars(25)}</div>
     <div class="memorial-header">In Loving Memory</div>
     ${dailyBannerHtml}
     <div class="memorial-svg">${buildAnimalSVG(animal, "dead", safeAge)}</div>
     <div class="memorial-name">${emoji} ${escHtml(h.name)}</div>
     <div class="memorial-species">${escHtml(speciesText)}</div>
+    ${evoMemorialHtml}
     <div class="memorial-title">${escHtml(title)}</div>
     <div class="memorial-divider"></div>
     <div class="memorial-cause">${escHtml(causeText)}</div>
@@ -280,6 +302,7 @@ function renderMemorialCard(h, deathReason, logs, dailyInfo) {
       <div class="memorial-stat"><div class="memorial-stat-val">${acts.play}</div><div class="memorial-stat-label">놀아준 횟수</div></div>
       <div class="memorial-stat"><div class="memorial-stat-val">${acts.clean}</div><div class="memorial-stat-label">씻긴 횟수</div></div>
     </div>
+    ${replayPanelHtml}
     <div class="memorial-divider"></div>
     <div class="memorial-date">${dateStr}</div>
     <div class="share-section">
@@ -496,6 +519,8 @@ function renderGameOverScreen(s) {
   const dailyInfo = {
     dailyMode: Boolean(s.daily_mode || (h && h.daily_mode)),
     dailyDate: s.daily_date || (h && h.daily_date) || "",
+    evolution: s.evolution || null,
+    replayCode: s.replay_code || "",
   };
   return `
   <div class="game-container gameover-screen">
@@ -507,6 +532,7 @@ function renderGameOverScreen(s) {
     <div class="gameover-actions">
       <button class="restart-btn" onclick="sendAction('restart')">🔄 그래도 다시 하기</button>
       <button class="gameover-collection-btn" onclick="showCollectionModal()">📖 도감 보기</button>
+      <button class="gameover-replay-btn" onclick="showReplayVerifyModal()">🔍 리플레이 검증</button>
     </div>
     ${renderLeaderboardSection({ compact: true })}
     <div style="margin-top:16px"><div class="section-header">📋 최근 활동 로그</div><div class="section-body">${renderLogList(s.logs)}</div></div>
@@ -680,7 +706,12 @@ function renderPrivacyModal() {
 function renderCollectionModal() {
   const summary = typeof getCollectionSummary === "function"
     ? getCollectionSummary()
-    : { titles: [], endingsByAnimal: [], unlockedTitleCount: 0, totalTitleCount: 0, unlockedEndingCount: 0, totalEndingCount: 0, bestAge: 0, totalRuns: 0 };
+    : {
+        titles: [], endingsByAnimal: [], evolutionsByAnimal: [], evolutionTitles: [],
+        unlockedTitleCount: 0, totalTitleCount: 0, unlockedEndingCount: 0, totalEndingCount: 0,
+        unlockedEvolutionCount: 0, totalEvolutionCount: 0, unlockedEvoTitleCount: 0, totalEvoTitleCount: 0,
+        completionPercent: 0, bestAge: 0, totalRuns: 0,
+      };
 
   const titlesHtml = summary.titles.map(function(item) {
     const cls = item.unlocked ? "unlocked" : "locked";
@@ -689,6 +720,40 @@ function renderCollectionModal() {
     return `<div class="col-title-card ${cls}">
       <div class="col-title-name">${displayLabel}</div>
       <div class="col-title-cond">${escHtml(condText)}</div>
+    </div>`;
+  }).join("");
+
+  const evoTitlesHtml = (summary.evolutionTitles || []).map(function(item) {
+    const cls = item.unlocked ? ("unlocked" + (item.rarity === "hidden" ? " golden" : "")) : "locked";
+    const displayLabel = item.unlocked ? escHtml(item.title) : (item.rarity === "hidden" ? "✨ ??? (히든 칭호)" : "🔒 미해금 진화 칭호");
+    return `<div class="col-title-card ${cls}">
+      <div class="col-title-name">${displayLabel}</div>
+      <div class="col-title-cond">${escHtml(item.condition)}</div>
+    </div>`;
+  }).join("");
+
+  const evolutionsHtml = (summary.evolutionsByAnimal || []).map(function(group) {
+    const chips = group.forms.map(function(f) {
+      let cls = "col-evo-chip";
+      let text;
+      if (f.unlocked) {
+        cls += f.rarity === "hidden" ? " golden-unlocked" : " unlocked";
+        text = `${f.badge} ${escHtml(f.name)}`;
+      } else if (f.rarity === "hidden") {
+        cls += " hidden-locked";
+        text = "✨ ???";
+      } else {
+        cls += " locked";
+        text = `🔒 ${escHtml(f.name)}`;
+      }
+      return `<span class="${cls}" title="${f.unlocked ? escHtml(f.formName) : "미해금 진화"}">${text}</span>`;
+    }).join("");
+    return `<div class="col-animal-card">
+      <div class="col-animal-head">
+        <span class="col-animal-name">${group.emoji} ${escHtml(group.name)}</span>
+        <span class="col-animal-count">${group.unlockedCount}/${group.totalCount}</span>
+      </div>
+      <div class="col-ending-chips">${chips}</div>
     </div>`;
   }).join("");
 
@@ -707,18 +772,31 @@ function renderCollectionModal() {
     </div>`;
   }).join("");
 
+  const pct = Math.max(0, Math.min(100, Number(summary.completionPercent) || 0));
+
   return `
   <div class="privacy-backdrop" id="collectionModal" onclick="if(event.target===this)closeCollectionModal()">
     <div class="privacy-box collection-box">
       <div class="privacy-header collection-header">
-        <span>📖 동물 &amp; 칭호 도감</span>
+        <span>📖 동물 · 진화 · 칭호 도감 (Codex)</span>
         <button class="privacy-close" onclick="closeCollectionModal()" aria-label="닫기">&times;</button>
       </div>
       <div class="privacy-body collection-body">
+        <div class="codex-progress-wrap">
+          <div class="codex-progress-head">
+            <span>📊 전체 도감 완성도</span>
+            <span class="codex-progress-pct">${pct}%</span>
+          </div>
+          <div class="codex-progress-bar"><div class="codex-progress-fill" style="width:${pct}%"></div></div>
+        </div>
         <div class="col-summary-row">
           <div class="col-summary-card">
+            <div class="col-summary-val">${summary.unlockedEvolutionCount || 0}/${summary.totalEvolutionCount || 0}</div>
+            <div class="col-summary-label">진화 형태</div>
+          </div>
+          <div class="col-summary-card">
             <div class="col-summary-val">${summary.unlockedTitleCount}/${summary.totalTitleCount}</div>
-            <div class="col-summary-label">해금 칭호</div>
+            <div class="col-summary-label">생존 칭호</div>
           </div>
           <div class="col-summary-card">
             <div class="col-summary-val">${summary.unlockedEndingCount}/${summary.totalEndingCount}</div>
@@ -729,14 +807,75 @@ function renderCollectionModal() {
             <div class="col-summary-label">최고 기록</div>
           </div>
         </div>
+        <div class="col-section-title">🧬 분기 진화 도감 (Codex)</div>
+        <div class="col-animal-list">${evolutionsHtml}</div>
+        <div class="col-section-title">🏅 진화 칭호</div>
+        <div class="col-title-grid">${evoTitlesHtml}</div>
         <div class="col-section-title">🏆 명예의 전당 (TOP 5)</div>
         ${renderLeaderboardSection({ embedded: true })}
-        <div class="col-section-title">🎖️ 칭호 도감</div>
+        <div class="col-section-title">🎖️ 생존 칭호 도감</div>
         <div class="col-title-grid">${titlesHtml}</div>
         <div class="col-section-title">🐾 동물별 엔딩 도감</div>
         <div class="col-animal-list">${endingsHtml}</div>
         <div class="col-footer-note">총 완료 플레이: ${summary.totalRuns}회 · 기록은 이 브라우저에 저장됩니다</div>
       </div>
+    </div>
+  </div>`;
+}
+
+/* ══════════════════════════════════════════════════════
+   리플레이 코드 검증 모달 (오늘의 챌린지 치트 방지 검증)
+   ══════════════════════════════════════════════════════ */
+function renderReplayVerifyModal(prefillCode) {
+  const safeVal = escHtml(prefillCode || "");
+  return `
+  <div class="privacy-backdrop" id="replayVerifyModal" onclick="if(event.target===this)closeReplayVerifyModal()">
+    <div class="privacy-box replay-verify-box">
+      <div class="privacy-header replay-verify-header">
+        <span>🔍 친구 리플레이 기록 검증</span>
+        <button class="privacy-close" onclick="closeReplayVerifyModal()" aria-label="닫기">&times;</button>
+      </div>
+      <div class="privacy-body replay-verify-body">
+        <p class="replay-verify-desc">친구가 공유한 <b>오늘의 챌린지 리플레이 코드</b>(<code>RP-YYYYMMDD-...</code>)를 입력하면 동일한 <code>FNV-1a + Mulberry32</code> 시드로 결정론적 재실행하여 위조 여부와 공식 점수를 검증합니다.</p>
+        <div class="replay-input-group">
+          <input type="text" class="fancy-input replay-code-input" id="replayCodeInput" placeholder="RP-20261228-HN-FPCFPC...-A1B2C3D4" value="${safeVal}" autocomplete="off" spellcheck="false" />
+          <button type="button" class="replay-verify-submit" onclick="runReplayVerification()">⚡ 검증 실행</button>
+        </div>
+        <div id="replayVerifyResult" class="replay-verify-result"></div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderReplayVerificationResult(res) {
+  if (!res || !res.valid) {
+    const errMsg = escHtml((res && res.error) || "유효하지 않은 리플레이 코드입니다.");
+    return `<div class="replay-result-card invalid">
+      <div class="replay-result-badge invalid">❌ 검증 실패 (위조/손상 의심)</div>
+      <div class="replay-result-error">${errMsg}</div>
+    </div>`;
+  }
+  const animalEmoji = (typeof ANIMAL_EMOJIS !== "undefined" && ANIMAL_EMOJIS[res.pet_type]) || "🐾";
+  const animalName = (typeof ANIMAL_NAMES !== "undefined" && ANIMAL_NAMES[res.pet_type]) || res.pet_type;
+  const evo = res.evolution || {};
+  const counts = res.action_counts || { feed: 0, play: 0, clean: 0 };
+  const stats = res.final_stats || { hunger: 0, happiness: 0, cleanliness: 0 };
+  const statusText = res.is_alive ? "생존 진행 중" : (`${res.death_reason || "수명"}(으)로 종료`);
+
+  return `<div class="replay-result-card valid">
+    <div class="replay-result-badge valid">✅ 공식 검증 완료 · CHEAT-FREE</div>
+    <div class="replay-result-grid">
+      <div class="replay-metric"><span class="replay-metric-label">챌린지 날짜</span><span class="replay-metric-val">${escHtml(res.date)}</span></div>
+      <div class="replay-metric"><span class="replay-metric-label">동물</span><span class="replay-metric-val">${animalEmoji} ${escHtml(animalName)}</span></div>
+      <div class="replay-metric highlight"><span class="replay-metric-label">공식 점수</span><span class="replay-metric-val">${Number(res.score) || 0}점</span></div>
+      <div class="replay-metric highlight"><span class="replay-metric-label">생존 기록</span><span class="replay-metric-val">${Number(res.survived_turns) || 0}턴</span></div>
+      <div class="replay-metric"><span class="replay-metric-label">진화 형태</span><span class="replay-metric-val">${escHtml((evo.badge || "") + " " + (evo.name || "밸런스형"))}</span></div>
+      <div class="replay-metric"><span class="replay-metric-label">칭호</span><span class="replay-metric-val">${escHtml(res.title || "")}</span></div>
+    </div>
+    <div class="replay-result-meta">
+      <div>행동 기록: 🍖 ${counts.feed} · 🎾 ${counts.play} · 🛁 ${counts.clean} (총 ${res.action_count}회)</div>
+      <div>종료 상태: ${escHtml(statusText)} · 최종 스탯 (${stats.hunger}/${stats.happiness}/${stats.cleanliness})</div>
+      <div class="replay-checksum-line">CHECKSUM: <code>${escHtml(res.checksum || "")}</code></div>
     </div>
   </div>`;
 }

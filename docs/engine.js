@@ -12,6 +12,62 @@
   var VALID_ANIMALS = ["hamster", "rabbit", "cat", "dog", "human"];
   var VALID_DIFFICULTIES = ["easy", "normal", "hard"];
   var VALID_ACTIONS = ["feed", "play", "clean"];
+  var ACTION_TO_CODE = { feed: "F", play: "P", clean: "C" };
+
+  function _loadGameSpec() {
+    if (typeof require === "function" && typeof __dirname === "string") {
+      try {
+        var fs = require("fs");
+        var path = require("path");
+        var specPath = path.join(__dirname, "..", "shared", "game_spec.json");
+        return JSON.parse(fs.readFileSync(specPath, "utf8"));
+      } catch (e) {}
+    }
+    if (root && root.GAME_SPEC) return root.GAME_SPEC;
+    return {
+      version: 1,
+      replay: {
+        prefix: "RP",
+        max_actions: 200,
+        golden_score_bonus: 500,
+        action_codes: { feed: "F", play: "P", clean: "C" },
+        animal_codes: { hamster: "H", rabbit: "R", cat: "C", dog: "D", human: "U" },
+        difficulty_codes: { easy: "E", normal: "N", hard: "H" },
+      },
+      evolution: {
+        min_actions: 6,
+        dominant_threshold: 0.45,
+        golden_rule: { min_age: 30, min_each_action: 5, max_ratio_spread: 0.15, min_peak_stat_sum: 225 },
+        branches: [
+          { id: "vitality", name: "체력형", badge: "🍖", form_suffix: "먹보 대장", title: "🍖 미식 수호자", description: "밥 주기 비율 45% 이상으로 튼튼하게 성장한 형태", accent: "#B83E1F", rarity: "common" },
+          { id: "joy", name: "행복형", badge: "🎾", form_suffix: "흥부자", title: "🎾 유쾌한 단짝", description: "놀아주기 비율 45% 이상으로 활기차게 성장한 형태", accent: "#D98218", rarity: "common" },
+          { id: "hygiene", name: "청결형", badge: "🛁", form_suffix: "뽀송 귀족", title: "🛁 결벽 귀족 집사", description: "목욕하기 비율 45% 이상으로 반짝이게 성장한 형태", accent: "#2C7A4B", rarity: "common" },
+          { id: "balanced", name: "밸런스형", badge: "⚖️", form_suffix: "조화 달인", title: "⚖️ 조화의 현자", description: "밥·놀이·목욕을 고르게 돌본 정석 성장 형태", accent: "#2F5D8A", rarity: "common" },
+        ],
+        rare_variants: [
+          { id: "golden", name: "황금 변종", badge: "✨", form_suffix: "황금 전설", title: "✨ 황금빛 기적의 집사", description: "30턴 이상·각 행동 5회 이상·비율 편차 15% 이하·최고 평균 스탯 75 이상 달성 시 해금되는 히든 변종", accent: "#D4A017", rarity: "hidden" },
+        ],
+      },
+      codex: {
+        animals: [
+          { id: "hamster", name: "햄스터", emoji: "🐹" },
+          { id: "rabbit", name: "토끼", emoji: "🐰" },
+          { id: "cat", name: "고양이", emoji: "🐱" },
+          { id: "dog", name: "강아지", emoji: "🐶" },
+          { id: "human", name: "아이", emoji: "👦" },
+        ],
+        title_rewards: [
+          { id: "vitality", title: "🍖 미식 수호자", condition: "체력형 진화 달성", rarity: "common" },
+          { id: "joy", title: "🎾 유쾌한 단짝", condition: "행복형 진화 달성", rarity: "common" },
+          { id: "hygiene", title: "🛁 결벽 귀족 집사", condition: "청결형 진화 달성", rarity: "common" },
+          { id: "balanced", title: "⚖️ 조화의 현자", condition: "밸런스형 진화 달성", rarity: "common" },
+          { id: "golden", title: "✨ 황금빛 기적의 집사", condition: "히든 황금 변종 달성", rarity: "hidden" },
+        ],
+      },
+    };
+  }
+
+  var GAME_SPEC = _loadGameSpec();
 
   var ENGINE_GROWTH_DECAY_MULT = {
     baby: 0.75,
@@ -168,7 +224,22 @@
       daily_mode: isDaily,
       daily_date: cleanDailyDate,
       daily_rng_state: isDaily ? _normalizeRngState(dailyRngState) : null,
+      action_history: "",
+      action_counts: { feed: 0, play: 0, clean: 0 },
+      peak_stat_sum: INITIAL_STAT * 3,
     };
+  }
+
+  function _normalizeActionHistory(raw) {
+    if (typeof raw !== "string") return "";
+    return raw.toUpperCase().replace(/[^FPC]/g, "");
+  }
+
+  function _updatePeakStatSum(pet) {
+    var total = pet.hunger + pet.happiness + pet.cleanliness;
+    if (total > (pet.peak_stat_sum || 0)) {
+      pet.peak_stat_sum = total;
+    }
   }
 
   function petFromDict(data) {
@@ -187,6 +258,25 @@
     pet.consecutive_count = Number.isFinite(Number(data.consecutive_count))
       ? Math.max(0, Math.floor(Number(data.consecutive_count)))
       : 0;
+    pet.action_history = _normalizeActionHistory(data.action_history);
+    if (data.action_counts && typeof data.action_counts === "object") {
+      pet.action_counts = {
+        feed: Math.max(0, Math.floor(Number(data.action_counts.feed) || 0)),
+        play: Math.max(0, Math.floor(Number(data.action_counts.play) || 0)),
+        clean: Math.max(0, Math.floor(Number(data.action_counts.clean) || 0)),
+      };
+    } else if (pet.action_history) {
+      pet.action_counts = {
+        feed: (pet.action_history.match(/F/g) || []).length,
+        play: (pet.action_history.match(/P/g) || []).length,
+        clean: (pet.action_history.match(/C/g) || []).length,
+      };
+    }
+    var currentSum = pet.hunger + pet.happiness + pet.cleanliness;
+    var rawPeak = Number(data.peak_stat_sum);
+    pet.peak_stat_sum = Number.isFinite(rawPeak)
+      ? Math.max(currentSum, Math.min(STAT_MAX * 3, Math.floor(rawPeak)))
+      : Math.max(INITIAL_STAT * 3, currentSum);
     return pet;
   }
 
@@ -215,19 +305,27 @@
     if (!pet.is_alive || VALID_ACTIONS.indexOf(action) < 0) return "";
     var mult = getFatigueMultiplier(pet, action);
     var boost = Math.round(ACTION_BOOST * mult);
+    if (!pet.action_counts || typeof pet.action_counts !== "object") {
+      pet.action_counts = { feed: 0, play: 0, clean: 0 };
+    }
+    pet.action_counts[action] = (pet.action_counts[action] || 0) + 1;
+    pet.action_history = String(pet.action_history || "") + (ACTION_TO_CODE[action] || "");
     if (action === "feed") {
       pet.hunger = Math.min(STAT_MAX, pet.hunger + boost);
+      _updatePeakStatSum(pet);
       return mult < 1.0
         ? pet.name + "에게 밥을 줬어요! 배고픔 +" + boost + " (또 밥이야... 🙄)"
         : pet.name + "에게 밥을 줬어요! 배고픔 +" + boost;
     }
     if (action === "play") {
       pet.happiness = Math.min(STAT_MAX, pet.happiness + boost);
+      _updatePeakStatSum(pet);
       return mult < 1.0
         ? pet.name + "와(과) 놀아줬어요! 행복 +" + boost + " (같은 놀이는 지루해... 😒)"
         : pet.name + "와(과) 놀아줬어요! 행복 +" + boost;
     }
     pet.cleanliness = Math.min(STAT_MAX, pet.cleanliness + boost);
+    _updatePeakStatSum(pet);
     return mult < 1.0
       ? pet.name + "을(를) 깨끗이 씻겨줬어요! 청결 +" + boost + " (또 씻어?! 😤)"
       : pet.name + "을(를) 깨끗이 씻겨줬어요! 청결 +" + boost;
@@ -286,6 +384,7 @@
     pet.hunger = clampStat(pet.hunger + ev.hunger);
     pet.happiness = clampStat(pet.happiness + ev.happiness);
     pet.cleanliness = clampStat(pet.cleanliness + ev.cleanliness);
+    _updatePeakStatSum(pet);
 
     var changes = [];
     var fields = [
@@ -386,6 +485,279 @@
     return true;
   }
 
+  function _fnv1aHex(str) {
+    var s = String(str || "");
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return (h >>> 0).toString(16).toUpperCase().padStart(8, "0");
+  }
+
+  function _isValidIsoDate(dateStr) {
+    if (typeof dateStr !== "string") return false;
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+    if (!m) return false;
+    var y = Number(m[1]);
+    var mo = Number(m[2]);
+    var d = Number(m[3]);
+    var dt = new Date(Date.UTC(y, mo - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  }
+
+  function _getTitlePlain(age) {
+    var n = Math.max(0, Math.floor(Number(age) || 0));
+    var table = [
+      [100, "전설의 집사"],
+      [80, "동물 마스터"],
+      [60, "프로 집사"],
+      [40, "베테랑 집사"],
+      [25, "3일차 집사"],
+      [15, "초보 집사"],
+      [0, "학대범"],
+    ];
+    for (var i = 0; i < table.length; i++) {
+      if (n >= table[i][0]) return table[i][1];
+    }
+    return "학대범";
+  }
+
+  function determineEvolution(animalType, actionCounts, age, difficulty, peakStatSum) {
+    var spec = GAME_SPEC;
+    var evoCfg = spec.evolution;
+    var animalsMap = {};
+    for (var i = 0; i < spec.codex.animals.length; i++) {
+      animalsMap[spec.codex.animals[i].id] = spec.codex.animals[i];
+    }
+    var safeAnimal = Object.prototype.hasOwnProperty.call(animalsMap, animalType) ? animalType : "hamster";
+    var animalMeta = animalsMap[safeAnimal];
+
+    var counts = actionCounts || {};
+    var feed = Math.max(0, Math.floor(Number(counts.feed) || 0));
+    var play = Math.max(0, Math.floor(Number(counts.play) || 0));
+    var clean = Math.max(0, Math.floor(Number(counts.clean) || 0));
+    var total = feed + play + clean;
+
+    var safeAge = Math.max(0, Math.floor(Number(age) || 0));
+    var safePeak = Math.max(0, Math.floor(Number(peakStatSum != null ? peakStatSum : 150) || 0));
+    var safeDiff = VALID_DIFFICULTIES.indexOf(difficulty) >= 0 ? difficulty : "normal";
+
+    var rFeed = total > 0 ? feed / total : 0;
+    var rPlay = total > 0 ? play / total : 0;
+    var rClean = total > 0 ? clean / total : 0;
+
+    var branchMap = {};
+    for (var b = 0; b < evoCfg.branches.length; b++) {
+      branchMap[evoCfg.branches[b].id] = evoCfg.branches[b];
+    }
+    var rareMap = {};
+    for (var r = 0; r < evoCfg.rare_variants.length; r++) {
+      rareMap[evoCfg.rare_variants[r].id] = evoCfg.rare_variants[r];
+    }
+
+    var goldenRule = evoCfg.golden_rule;
+    var ratioSpread = Math.max(rFeed, rPlay, rClean) - Math.min(rFeed, rPlay, rClean);
+    var isGolden =
+      safeAge >= goldenRule.min_age &&
+      Math.min(feed, play, clean) >= goldenRule.min_each_action &&
+      total > 0 &&
+      ratioSpread <= goldenRule.max_ratio_spread + 1e-9 &&
+      safePeak >= goldenRule.min_peak_stat_sum;
+
+    var chosen;
+    var unlocked;
+    if (isGolden) {
+      chosen = rareMap.golden;
+      unlocked = true;
+    } else if (total < evoCfg.min_actions) {
+      chosen = branchMap.balanced;
+      unlocked = false;
+    } else {
+      var dom = evoCfg.dominant_threshold;
+      if (rFeed >= dom && feed >= play && feed >= clean) {
+        chosen = branchMap.vitality;
+      } else if (rPlay >= dom && play > feed && play >= clean) {
+        chosen = branchMap.joy;
+      } else if (rClean >= dom && clean > feed && clean > play) {
+        chosen = branchMap.hygiene;
+      } else {
+        chosen = branchMap.balanced;
+      }
+      unlocked = true;
+    }
+
+    return {
+      id: safeAnimal + ":" + chosen.id,
+      animal: safeAnimal,
+      branch: chosen.id,
+      name: chosen.name,
+      badge: chosen.badge,
+      form_name: chosen.name + " " + animalMeta.name + " · " + chosen.form_suffix,
+      title: chosen.title,
+      description: chosen.description,
+      accent: chosen.accent,
+      rarity: chosen.rarity,
+      unlocked: unlocked,
+      difficulty: safeDiff,
+      ratios: {
+        feed: Math.round(rFeed * 100),
+        play: Math.round(rPlay * 100),
+        clean: Math.round(rClean * 100),
+      },
+    };
+  }
+
+  function computeReplayScore(age, peakStatSum, branchId) {
+    var safeAge = Math.max(0, Math.floor(Number(age) || 0));
+    var safePeak = Math.max(0, Math.floor(Number(peakStatSum) || 0));
+    var bonus = branchId === "golden" ? GAME_SPEC.replay.golden_score_bonus : 0;
+    return safeAge * 100 + Math.floor(safePeak / 3) + bonus;
+  }
+
+  function encodeReplayCode(dateStr, petType, difficulty, actions) {
+    var cfg = GAME_SPEC.replay;
+    if (!_isValidIsoDate(dateStr)) {
+      throw new Error("dateStr must be a valid YYYY-MM-DD date");
+    }
+    var cleanDate = dateStr.trim();
+    var yyyymmdd = cleanDate.replace(/-/g, "");
+    var petCode = cfg.animal_codes[petType];
+    if (!petCode) throw new Error("unsupported petType: " + petType);
+    var diffCode = cfg.difficulty_codes[difficulty];
+    if (!diffCode) throw new Error("unsupported difficulty: " + difficulty);
+
+    var chars = [];
+    if (typeof actions === "string") {
+      var up = actions.trim().toUpperCase();
+      for (var i = 0; i < up.length; i++) {
+        if (up[i] !== "F" && up[i] !== "P" && up[i] !== "C") {
+          throw new Error("invalid action code: " + up[i]);
+        }
+        chars.push(up[i]);
+      }
+    } else if (Array.isArray(actions)) {
+      for (var j = 0; j < actions.length; j++) {
+        var raw = String(actions[j] || "").trim();
+        var low = raw.toLowerCase();
+        var upper = raw.toUpperCase();
+        if (cfg.action_codes[low]) {
+          chars.push(cfg.action_codes[low]);
+        } else if (upper === "F" || upper === "P" || upper === "C") {
+          chars.push(upper);
+        } else {
+          throw new Error("invalid action: " + raw);
+        }
+      }
+    } else {
+      throw new Error("actions must be a string or array");
+    }
+
+    if (!chars.length) throw new Error("actions must not be empty");
+    if (chars.length > cfg.max_actions) {
+      throw new Error("actions length exceeds max (" + cfg.max_actions + ")");
+    }
+    var actionSeq = chars.join("");
+    var checksum = _fnv1aHex(cfg.prefix + ":" + yyyymmdd + ":" + petCode + diffCode + ":" + actionSeq);
+    return cfg.prefix + "-" + yyyymmdd + "-" + petCode + diffCode + "-" + actionSeq + "-" + checksum;
+  }
+
+  function verifyDailyReplay(code) {
+    if (typeof code !== "string" || !code.trim()) {
+      return { valid: false, error: "리플레이 코드가 비어 있습니다." };
+    }
+    var normalized = code.trim().toUpperCase();
+    var m = /^([A-Z]{2})-(\d{8})-([A-Z])([A-Z])-([FPC]+)-([0-9A-F]{8})$/.exec(normalized);
+    if (!m) {
+      return { valid: false, error: "리플레이 코드 형식이 올바르지 않습니다." };
+    }
+
+    var cfg = GAME_SPEC.replay;
+    var prefix = m[1];
+    var yyyymmdd = m[2];
+    var petCode = m[3];
+    var diffCode = m[4];
+    var actionSeq = m[5];
+    var givenChecksum = m[6];
+
+    if (prefix !== cfg.prefix) {
+      return { valid: false, error: "지원하지 않는 코드 접두사입니다." };
+    }
+    if (actionSeq.length > cfg.max_actions) {
+      return { valid: false, error: "행동 시퀀스가 최대 길이(" + cfg.max_actions + ")를 초과했습니다." };
+    }
+
+    var isoDate = yyyymmdd.slice(0, 4) + "-" + yyyymmdd.slice(4, 6) + "-" + yyyymmdd.slice(6, 8);
+    if (!_isValidIsoDate(isoDate)) {
+      return { valid: false, error: "유효하지 않은 챌린지 날짜입니다." };
+    }
+
+    var codeToAnimal = {};
+    Object.keys(cfg.animal_codes).forEach(function (k) { codeToAnimal[cfg.animal_codes[k]] = k; });
+    var codeToDiff = {};
+    Object.keys(cfg.difficulty_codes).forEach(function (k) { codeToDiff[cfg.difficulty_codes[k]] = k; });
+    var codeToAction = {};
+    Object.keys(cfg.action_codes).forEach(function (k) { codeToAction[cfg.action_codes[k]] = k; });
+
+    var petType = codeToAnimal[petCode];
+    if (!petType) return { valid: false, error: "알 수 없는 동물 코드입니다." };
+
+    var difficulty = codeToDiff[diffCode];
+    if (!difficulty) return { valid: false, error: "알 수 없는 난이도 코드입니다." };
+    if (difficulty !== "normal") {
+      return { valid: false, error: "오늘의 챌린지는 보통(normal) 난이도만 검증할 수 있습니다." };
+    }
+
+    var expectedChecksum = _fnv1aHex(prefix + ":" + yyyymmdd + ":" + petCode + diffCode + ":" + actionSeq);
+    if (givenChecksum !== expectedChecksum) {
+      return { valid: false, error: "체크섬 불일치: 코드가 위조되었거나 손상되었습니다." };
+    }
+
+    var rng = _createSeededRng(isoDate, null);
+    var pet = createPet("리플레이", petType, difficulty, isoDate, rng.getState());
+    var executed = 0;
+    for (var i = 0; i < actionSeq.length; i++) {
+      if (!pet.is_alive) {
+        return {
+          valid: false,
+          error: "사망 이후 불필요한 행동이 포함되어 있어 위조된 리플레이입니다.",
+        };
+      }
+      performAction(pet, codeToAction[actionSeq[i]], rng);
+      pet.daily_rng_state = rng.getState();
+      executed += 1;
+    }
+
+    var evo = determineEvolution(pet.animal_type, pet.action_counts, pet.age, pet.difficulty, pet.peak_stat_sum);
+    var score = computeReplayScore(pet.age, pet.peak_stat_sum, evo.branch);
+
+    return {
+      valid: true,
+      code: normalized,
+      date: isoDate,
+      pet_type: petType,
+      difficulty: difficulty,
+      actions: actionSeq,
+      action_count: executed,
+      survived_turns: pet.age,
+      survival_days: pet.age,
+      score: score,
+      is_alive: pet.is_alive,
+      death_reason: pet.is_alive ? "" : getDeathReason(pet),
+      title: _getTitlePlain(pet.age),
+      evolution: evo,
+      final_stats: {
+        hunger: pet.hunger,
+        happiness: pet.happiness,
+        cleanliness: pet.cleanliness,
+      },
+      peak_stat_sum: pet.peak_stat_sum,
+      action_counts: Object.assign({}, pet.action_counts),
+      rng_end_state: pet.daily_rng_state,
+      checksum: expectedChecksum,
+    };
+  }
+
   function buildGameState(session) {
     if (!session.gameStarted || !session.hamster) {
       var startState = { screen: "start" };
@@ -404,14 +776,35 @@
     if (session.dailyMode && session.dailyRng && typeof session.dailyRng.getState === "function") {
       pet.daily_rng_state = session.dailyRng.getState();
     }
+    var isDaily = Boolean(session.dailyMode || pet.daily_mode);
+    var dailyDate = session.dailyDate || pet.daily_date || "";
+    var evolution = determineEvolution(
+      pet.animal_type,
+      pet.action_counts,
+      pet.age,
+      pet.difficulty,
+      pet.peak_stat_sum
+    );
+    var replayCode = "";
+    if (isDaily && dailyDate && pet.action_history) {
+      try {
+        replayCode = encodeReplayCode(dailyDate, pet.animal_type, pet.difficulty, pet.action_history);
+      } catch (e) {
+        replayCode = "";
+      }
+    }
     var state = {
-      hamster: Object.assign({}, pet),
+      hamster: Object.assign({}, pet, {
+        action_counts: Object.assign({}, pet.action_counts || { feed: 0, play: 0, clean: 0 }),
+      }),
       mood: getMoodKey(pet),
       logs: session.logs.slice(),
       inventory: Object.assign({}, session.inventory),
       save_meta: { user_demo: Object.assign({}, session.userDemo) },
-      daily_mode: Boolean(session.dailyMode || pet.daily_mode),
-      daily_date: session.dailyDate || pet.daily_date || "",
+      daily_mode: isDaily,
+      daily_date: dailyDate,
+      evolution: evolution,
+      replay_code: replayCode,
     };
 
     if (session.toast) {
@@ -538,6 +931,11 @@
     applyAutoDecay: applyAutoDecay,
     buildGameState: buildGameState,
     handleSessionAction: handleSessionAction,
+    GAME_SPEC: GAME_SPEC,
+    determineEvolution: determineEvolution,
+    computeReplayScore: computeReplayScore,
+    encodeReplayCode: encodeReplayCode,
+    verifyDailyReplay: verifyDailyReplay,
   };
 
   if (typeof module !== "undefined" && module.exports) {
