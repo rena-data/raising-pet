@@ -131,9 +131,9 @@ def determine_evolution(
         "unlocked": unlocked,
         "difficulty": difficulty,
         "ratios": {
-            "feed": int(math.floor(ratios["feed"] * 100 + 0.5)),
-            "play": int(math.floor(ratios["play"] * 100 + 0.5)),
-            "clean": int(math.floor(ratios["clean"] * 100 + 0.5)),
+            "feed": math.floor(ratios["feed"] * 100 + 0.5),
+            "play": math.floor(ratios["play"] * 100 + 0.5),
+            "clean": math.floor(ratios["clean"] * 100 + 0.5),
         },
     }
 
